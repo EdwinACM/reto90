@@ -647,7 +647,7 @@ const sessMeta = id => D.ARCH[id] || (id === "libre" ? LIBRE : null);
 const expressOn = sid => !!(S.express && S.express[todayISO() + "|" + sid]);
 function expressBlocks(bl) { const nb = bl.filter(b => b.t !== "cardio" && !b.items.every(it => ABS.has(it.k))).slice(0, 3).map(b => ({ ...b, rounds: Math.min(b.rounds, 3) })); while (nb.length > 2 && estMin(nb) > 30) nb.pop(); return nb; }
 function blocksOf(s) { const bl = blocksBase(s); if (!s || s.id === "libre") return bl; if (expressOn(s.id)) return expressBlocks(bl); const T = dayTime(s.id); if (!T || (isCustom(s.id) && T >= estMin(bl))) return bl;   // la que editaste solo se acorta
-  if (!timeSet() || T <= timeSet()) return fitDay(s, bl, T);
+  if (isCustom(s.id) || !timeSet() || T <= timeSet()) return fitDay(s, bl, T);
   SESSIONS(); const k = [s.id, T, S.mode, _plan.k, JSON.stringify(S.swaps || {}), JSON.stringify(S.custom || {})].join("|");   // más tiempo hoy: la sesión que tendrías con ese tiempo
   if (_big.k !== k) _big = { k, v: tryWith({ time: T }, () => blocksBase(SESSIONS().find(x => x.id === s.id) || s)) };
   if (cardioTop() >= 300) return _big.v;
@@ -719,8 +719,8 @@ function safetyNotes() {
   return n;
 }
 const safetyBox = () => { const n = safetyNotes(); return n.length ? `<h2 class="sec">Cuidamos tu salud</h2><div class="group">${n.map(t => `<div class="row top"><div class="main"><div class="meta" style="margin:0;color:var(--label)">${esc(t)}</div></div></div>`).join("")}</div>` : ""; };
-function planCalc() {
-  const p = S.profile, kg = r5(currentKg() * 2) / 2 || currentKg(), g0 = p.goal || "recomp", sf = safety(kg), g = (sf.preg || S.maint) && g0 === "muscle" ? "recomp" : g0, notes = [];
+function planCalc(o = {}) {   // o.adj: prueba otro ajuste de calorías; o.steady: sin contar descarga ni pausa de dieta
+  const p = o.adj === undefined ? S.profile : { ...S.profile, adj: o.adj }, kg = r5(currentKg() * 2) / 2 || currentKg(), g0 = p.goal || "recomp", sf = safety(kg), g = (sf.preg || S.maint) && g0 === "muscle" ? "recomp" : g0, notes = [];
   const bmr = 10 * kg + 6.25 * p.h - 5 * p.age + (p.sex === "f" ? -161 : 5), st = avgSteps();
   /* Factor de actividad: depende de cuántos días entrenas y de los pasos que registras (no un 1.55 fijo para todos) */
   const af = ({ 3: 1.45, 4: 1.5, 5: 1.55, 6: 1.6 }[p.days] || 1.55) + (st === null ? 0 : st < 5000 ? -0.05 : st >= 12000 ? 0.1 : st >= 9000 ? 0.05 : 0), maint = bmr * af;
@@ -737,7 +737,7 @@ function planCalc() {
   const keep = sf.preg || sf.minor || sf.under, floor = p.sex === "f" ? 1400 : 1700, adj = keep ? Math.max(0, p.adj || 0) : (p.adj || 0);
   let floorT = Math.max(floor + 250, r50(36 * ffm)), floorR = Math.max(floor, r50(32 * ffm));
   if (g !== "muscle") { floorT = Math.min(floorT, Math.max(floor + 100, r50(maint * 0.95))); floorR = Math.min(floorR, Math.max(floor, r50(maint * 0.9))); }   // el piso nunca convierte un déficit en superávit
-  const dbk = dietBreakOn(), brk = (g === "fat" || g === "recomp") && pct > 0 && !!S.start && (deloadWeek(weekNum()) || autoDlOn() || dbk);
+  const dbk = dietBreakOn(), brk = !o.steady && (g === "fat" || g === "recomp") && pct > 0 && !!S.start && (deloadWeek(weekNum()) || autoDlOn() || dbk);
   if (st !== null) notes.push(`Tu gasto se calcula con ${p.days || 6} días de pesas y tus ${num(Math.round(st / 100) * 100)} pasos diarios promedio.`);
   let tKcal, rKcal, floorHit = false;
   if (g === "muscle") { tKcal = r50(maint * (1 + pct)) + adj; rKcal = r50(tKcal * 0.92); }
@@ -762,7 +762,7 @@ function planCalc() {
 }
 function fill(str) {
   const c = planCalc(), lv = C.levels[S.profile.level];
-  const map = { MAINT: `${num(c.maintLo)}–${num(c.maintHi)}`, KCAL_T: num(c.train.kcal), KCAL_R: num(c.rest.kcal), RATE: c.rate, PROT: c.train.p, PROT_FFM: c.protFfm, BF: c.bf, PROT_MEAL: r5(c.train.p / MEAL_N()), MEALS: MEAL_N(), PROT_KG: (c.train.p / c.kg).toFixed(1), FAT: c.train.g, CARB: c.train.c, FAT_PCT: c.fatPct, PCT: c.pct, GOAL_KCAL: c.pct === 0 && c.goal !== "muscle" ? "mantenimiento, sin déficit" : c.goal === "recomp" ? `casi mantenimiento (≈ ${c.pct} % por debajo)` : `déficit moderado (≈ ${c.pct} %)`, LEVEL: lv.name.toLowerCase(), GAIN: lv.gain };
+  const map = { MAINT: `${num(c.maintLo)}–${num(c.maintHi)}`, KCAL_T: num(c.train.kcal), KCAL_R: num(c.rest.kcal), RATE: c.rate, PROT: c.train.p, PROT_FFM: c.protFfm, BF: Math.round(c.bf), PROT_MEAL: r5(c.train.p / MEAL_N()), MEALS: MEAL_N(), PROT_KG: (c.train.p / c.kg).toFixed(1), FAT: c.train.g, CARB: c.train.c, FAT_PCT: c.fatPct, PCT: c.pct, GOAL_KCAL: c.pct === 0 && c.goal !== "muscle" ? "mantenimiento, sin déficit" : c.goal === "recomp" ? `casi mantenimiento (≈ ${c.pct} % por debajo)` : `déficit moderado (≈ ${c.pct} %)`, LEVEL: lv.name.toLowerCase(), GAIN: lv.gain };
   return String(str).replace(/\{\{(\w+)\}\}/g, (_, k) => map[k] ?? "");
 }
 /* Porciones: el plan base (≈ 2,100 kcal en día de entreno) se escala a las calorías de cada persona */
@@ -1256,6 +1256,19 @@ function observedTdee(days = 21) {
   return r50(intake - tr.perWeek * 7700 / 7);   // balance de energía: lo que comes menos lo que guardas o pierdes (≈7,700 kcal por kg)
 }
 const RATE = { hold: [-0.25, 0.25, 0], fat: [-1.0, -0.25, -0.55], recomp: [-0.5, 0.25, -0.15], muscle: [0.1, 0.7, 0.35] };   // % del peso por semana: mínimo, máximo, objetivo
+/* Ajuste que de verdad cambia tu comida: lo que quedaría por debajo del mínimo seguro no se guarda, para que una subida posterior sí se note */
+function effAdj(a) {
+  const k = x => { const c = planCalc({ adj: x, steady: true }); return c.train.kcal + "/" + c.rest.kcal; };
+  a = clamp(a, -450, 450); while (a < 0 && k(Math.min(0, a + 50)) === k(a)) a = Math.min(0, a + 50); return a;
+}
+/* Nuevo ajuste al subir o bajar v kcal. Si el mínimo tapaba parte de la subida, sigue hasta que la comida suba de verdad */
+function nextAdj(v) {
+  const b = effAdj(S.profile.adj || 0), kc = a => planCalc({ adj: a, steady: true }).train.kcal; let a = effAdj(b + v);
+  if (v > 0) while (a < 450 && kc(a) < kc(b) + v) a = Math.min(450, a + 50);
+  return a;
+}
+const cutRoom = d => { const b = effAdj(S.profile.adj || 0); return Math.min(0, effAdj(b + d) - b); };   // cuánto se puede bajar de verdad; 0 = ya estás en el mínimo
+const FLOOR_TXT = "Tu comida ya está en el mínimo seguro, así que no conviene bajarla más.";
 function calSuggestion() {
   if (!S.start || dayNum() < 14) return null; const t = todayISO();
   if (S.calAt && diffDays(t, S.calAt) < 14) return null;
@@ -1267,11 +1280,11 @@ function calSuggestion() {
   if (obs >= R[0] && obs <= R[1]) return null;
   if (g === "recomp" && Math.abs(obs) < 0.25) { const ws = Object.entries(S.waists).sort((a, b) => a[0] < b[0] ? -1 : 1); if ((ws.length >= 2 && ws[ws.length - 1][1] < ws[ws.length - 2][1]) || strengthUp()) return null; }   // recomposición funcionando
   let d = r50((R[2] - obs) / 100 * kg * 7700 / 7); d = clamp(d, -300, 300); if (Math.abs(d) < 100) d = d < 0 ? -100 : 100;
-  const adj = S.profile.adj || 0; d = clamp(d, -450 - adj, 450 - adj); if (Math.abs(d) < 50) return null;
+  const adj = effAdj(S.profile.adj || 0), cut = d < 0 ? cutRoom(d) : 0, atMin = d < 0 && !cut; d = d < 0 ? cut || d : Math.min(d, 450 - adj); if (Math.abs(d) < 50) return null;
   const tdee = observedTdee(), dir = Math.abs(obs) < 0.05 ? "tu peso está estable" : `${obs < 0 ? "bajas" : "subes"} ${fmt(Math.abs(obs), 2)} % por semana`, lo = Math.min(Math.abs(R[0]), Math.abs(R[1])), hi = Math.max(Math.abs(R[0]), Math.abs(R[1]));
-  return { d, why: `En 3 semanas ${dir}; ${g === "hold" ? "tu meta es mantenerte" : `tu meta es ${g === "muscle" ? "subir" : "bajar"} ${fmt(lo, 2)}–${fmt(hi, 2)} % por semana`}${tdee ? `. Con lo que registras comer, tu gasto real ronda ${num(tdee)} kcal` : ""}` };
+  return { d, atMin, why: `En 3 semanas ${dir}; ${g === "hold" ? "tu meta es mantenerte" : `tu meta es ${g === "muscle" ? "subir" : "bajar"} ${fmt(lo, 2)}–${fmt(hi, 2)} % por semana`}${tdee ? `. Con lo que registras comer, tu gasto real ronda ${num(tdee)} kcal` : ""}` };
 }
-const calCard = () => { const c = calSuggestion(), lack = c && c.d < 0 && cardioLack(), st = c && c.d < 0 && cardioStep(); return lack ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Primero completa tu cardio</div><div class="meta">${esc(c.why)}. En 7 días registraste ${lack.done} de ${lack.plan} min. Complétalo antes de bajar la comida o de sumar más cardio.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="logcardio">Registrar cardio</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : st ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Sube tu cardio antes que bajar la comida</div><div class="meta">${esc(c.why)}. ${esc(st.t)}. ${esc(st.d)}</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="cardioapply">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : c ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Ajuste de calorías</div><div class="meta">${esc(c.why)}. ${c.d > 0 ? "Sube" : "Baja"} ${Math.abs(c.d)} kcal al día.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="calapply" data-d="${c.d}">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : ""; };
+const calCard = () => { const c = calSuggestion(), lack = c && c.d < 0 && cardioLack(), st = c && c.d < 0 && cardioStep(); return lack ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Primero completa tu cardio</div><div class="meta">${esc(c.why)}. En 7 días registraste ${lack.done} de ${lack.plan} min. Complétalo antes de bajar la comida o de sumar más cardio.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="logcardio">Registrar cardio</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : st ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Sube tu cardio antes que bajar la comida</div><div class="meta">${esc(c.why)}. ${esc(st.t)}. ${esc(st.d)}</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="cardioapply">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : c && c.atMin ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Ya estás en tu mínimo de calorías</div><div class="meta">${esc(c.why)}. ${FLOOR_TXT} Suma pasos o acepta un ritmo más lento.</div></div></div><div class="btn-wrap"><button class="btn secondary" data-act="calsnooze">Entendido</button></div></div>` : c ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Ajuste de calorías</div><div class="meta">${esc(c.why)}. ${c.d > 0 ? "Sube" : "Baja"} ${Math.abs(c.d)} kcal al día.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="calapply" data-d="${c.d}">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : ""; };
 function stats3() {
   const st = streak(), n = SESSIONS().filter(s => sessionDoneThisWeek(s.id)).length, tot = SESSIONS().length, d = weekDelta(), g = streakAt(todayISO()).grace;
   const racha = st === 0 ? "Hoy puedes empezar tu racha." : `Llevas ${st} ${st === 1 ? "día" : "días"} de racha${g ? ", con un día de gracia" : ""}.`;
@@ -1579,7 +1592,7 @@ function vExercise(k, ctx) {
   ${it ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="weight-line"><span class="kg">${esc(sg.text)}</span><span class="pill">${esc(repsLabel(it.reps))}</span></div><div class="meta">${esc(sg.src)}${it.note ? " " + esc(it.note) : ""}</div></div></div></div>` : ""}
   ${exProgress(k)}
   <h2 class="sec">Mi nota</h2>
-  <div class="group"><div class="field"><textarea id="en" data-k="${k}" rows="2" maxlength="200" placeholder="Ej. asiento en 5, agarre ancho">${esc(S.enotes[k] || "")}</textarea></div></div>
+  <div class="group"><div class="field"><textarea id="en" aria-label="Mi nota de ${esc(D.EX[k].name)}" data-k="${k}" rows="2" maxlength="200" placeholder="Ej. asiento en 5, agarre ancho">${esc(S.enotes[k] || "")}</textarea></div></div>
   <h2 class="sec">Técnica</h2>
   <div class="group"><ul class="cues">${ex.cues.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div>
   <h2 class="sec">Tu historial</h2>
@@ -1942,17 +1955,18 @@ function vLogWeight() {
   ${rows.length ? `<div class="group">${rows.map(([d, v]) => `<div class="row"><div class="main"><div class="title">${shortDate(d)}</div></div><span class="val">${fwt(v, 1)}${S.waists[d] ? ", " + fl(S.waists[d]) + " " + lU() : ""}</span></div>`).join("")}</div>` : `<div class="group"><div class="empty">Aún no hay registros.</div></div>`}`;
 }
 const bestOf = e => { const s = e.sets.filter(x => x.r).sort((a, b) => (b.w || 0) * 100 + b.r - ((a.w || 0) * 100 + a.r))[0]; return s ? `${s.w ? fwi(s.w) + " " + wU() + " × " : ""}${s.r}` : "—"; };
+const adjRules = () => { const sf = safety(currentKg()); return C.adjustRules[sf.preg || sf.minor || sf.under ? "medic" : S.maint ? "hold" : S.profile.goal || "recomp"]; };
 function vMeasureGuide() {
   return `${nav("Cómo medir", { back: "Progreso" })}
   <h2 class="sec">Qué y cuándo</h2><div class="group">${C.measureGuide.map(m => `<div class="row top"><div class="main"><div class="title">${esc(m.t)}</div><div class="meta">${esc(m.d)}</div></div></div>`).join("")}</div>
   <h2 class="sec">Agua, peso y grasa real</h2><div class="group"><div class="prose">${C.weightFAQ}</div></div>
-  <h2 class="sec">Reglas de ajuste</h2><div class="group">${C.adjustRules[S.profile.goal || "recomp"].map(r => `<div class="row top"><div class="main"><div class="title">${esc(r.when)}</div><div class="meta">${esc(r.act)}</div></div></div>`).join("")}</div>
+  <h2 class="sec">Reglas de ajuste</h2><div class="group">${adjRules().map(r => `<div class="row top"><div class="main"><div class="title">${esc(r.when)}</div><div class="meta">${esc(r.act)}</div></div></div>`).join("")}</div>
   <p class="note">${esc(C.adjustLimit)}</p>`;
 }
 function vReview() {
   const wk = weekNum(), saved = S.reviews[wk] || {}, now = avgWeight(todayISO()), prev = avgWeight(addDays(todayISO(), -7)), delta = now && prev ? now - prev : null, N = SESSIONS().length, adj = S.profile.adj || 0;
   const auto = autoReview(), qs = C.reviewQuestions.map(q => q.id === "ses" ? { ...q, q: `¿Cuántas de tus ${N} sesiones hiciste?`, max: N, def: Math.min(N, auto.ses) } : auto[q.id] != null && !q.yesno ? { ...q, def: auto[q.id] } : q);
-  return `${nav("Revisión semanal", { back: "Progreso", sub: `Semana ${wk}, ${esc(C.goals[S.profile.goal || "recomp"].name)}` })}
+  return `${nav("Revisión semanal", { back: "Progreso", sub: `Semana ${wk}, ${S.maint ? "Mantener tu peso" : esc(C.goals[S.profile.goal || "recomp"].name)}` })}
   <div class="group"><div class="row"><div class="main"><div class="title">Promedio 7 días</div><div class="meta">${now ? fwt(now, 2) : "sin datos"}${delta !== null ? ", " + trendText(delta) : ""}</div></div></div>
   ${adj ? `<div class="row"><div class="main"><div class="title">Ajuste aplicado a tus calorías</div><div class="meta">${adj > 0 ? "+" : "−"}${Math.abs(adj)} kcal</div></div><button class="btn small quiet" data-adj="reset">Quitar</button></div>` : ""}</div>
   <h2 class="sec">Tus respuestas</h2>
@@ -2086,7 +2100,8 @@ function reviewAdvice(a) {
     else if (st) { out[i < 0 ? 0 : i] = "Tu peso no baja aunque cumples el plan. Todavía tienes tiempo para más cardio: <strong>súbelo antes de bajar la comida</strong>."; delta = 0; flags.cardioOffer = true; }
   }
   const cs = calSuggestion(); if (cs && delta && Math.sign(cs.d) === Math.sign(delta)) delta = cs.d;   // mismo tamaño de ajuste que en Hoy, calculado con tu tendencia real
-  if (delta) for (let i = 0; i < out.length; i++) out[i] = out[i].replace(/(Sube|Baja) 150 kcal/g, (m, v) => `${v} ${Math.abs(delta)} kcal`);
+  if (delta < 0) { const cut = cutRoom(delta); if (!cut) { const i = out.findIndex(t => /baja (las calorías|\d+ kcal)/i.test(t)); out[i < 0 ? 0 : i] = `${FLOOR_TXT} <strong>Suma pasos</strong> o acepta un ritmo más lento.`; } delta = cut; }
+  if (delta) for (let i = 0; i < out.length; i++) out[i] = out[i].replace(/(Sube|Baja) 150 kcal/gi, (m, v) => `${v} ${Math.abs(delta)} kcal`);
   if (a.ses < SESSIONS().length - 1) out.push(`Hiciste ${a.ses} de ${SESSIONS().length} sesiones. Usa la versión exprés antes que saltarte la sesión.`);
   if (!a.str) out.push("Sin progresión en la mayoría de ejercicios: revisa sueño, proteína y que llegues al rango alto de repeticiones antes de subir peso.");
   out.push(C.adjustLimit);
@@ -2323,7 +2338,7 @@ function vWeek(n) {
   <h2 class="sec">Esta semana</h2>
   <div class="group">
     <div class="row top"><div class="main"><div class="title">Entrenamiento</div><div class="meta">${deload ? "Descarga: quita 1 vuelta por bloque y deja 3–4 repeticiones en reserva" : SESSIONS().length + " sesiones, " + ph.rir + " repeticiones en reserva"}</div></div></div>
-    <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${timeSet() ? cardioText() : ph.cardio + " (zona 2)"}</div></div></div>
+    <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${timeSet() || cardioTop() < 300 ? cardioText() : ph.cardio + " (zona 2)"}</div></div></div>
     <div class="row top"><div class="main"><div class="title">Pasos</div><div class="meta">${stepsGoal(ph).toLocaleString("es-MX")} al día</div></div></div>
     <div class="row top"><div class="main"><div class="title">Comida</div><div class="meta">Entreno ≈ ${num(planCalc().train.kcal)} kcal, descanso ≈ ${num(planCalc().rest.kcal)} kcal, proteína ≈ ${planCalc().train.p} g</div></div></div>
     <div class="row top"><div class="main"><div class="title">Recuperación</div><div class="meta">${deload ? "Duerme 8 h y camina; no se buscan marcas" : "Sueño 7–9 h, 2.5–3 L de agua"}</div></div></div>
@@ -2332,7 +2347,7 @@ function vWeek(n) {
   </div>`;
 }
 function vHabits() { return `${nav("Hábitos", { back: "Progreso", to: "#/progreso", sub: "Constancia, no perfección." })}${C.habits.map(h => `<h2 class="sec">${esc(h.title)}</h2><div class="group"><div class="prose">${h.body}</div></div>`).join("")}`; }
-function vAdjust() { return `${nav("Ajustes de calorías", { back: "Progreso", to: "#/progreso" })}<div class="group">${C.adjustRules[S.profile.goal || "recomp"].map(r => `<div class="row top"><div class="main"><div class="title">${esc(r.when)}</div><div class="meta">${esc(r.act)}</div></div></div>`).join("")}</div><p class="note">${esc(C.adjustLimit)}</p>`; }
+function vAdjust() { return `${nav("Ajustes de calorías", { back: "Progreso", to: "#/progreso" })}<div class="group">${adjRules().map(r => `<div class="row top"><div class="main"><div class="title">${esc(r.when)}</div><div class="meta">${esc(r.act)}</div></div></div>`).join("")}</div><p class="note">${esc(C.adjustLimit)}</p>`; }
 function vSettings() {
   return `${nav("Perfil y equipo", { back: "Ajustes", to: "#/plan" })}
   <h2 class="sec">Tu perfil</h2>
@@ -2609,7 +2624,7 @@ function celebrate(text) {
   celT = setTimeout(() => { el.classList.remove("on"); setTimeout(() => el.remove(), 350); }, 1700);
 }
 function adjustKcal(v) {
-  S.profile.adj = v === "reset" ? 0 : clamp((S.profile.adj || 0) + +v, -450, 450); if (v !== "reset") S.calAt = todayISO(); save(); vibrate(12); toast(v === "reset" ? "Ajuste quitado" : "Metas actualizadas"); refresh();
+  S.profile.adj = v === "reset" ? 0 : nextAdj(+v); if (v !== "reset") S.calAt = todayISO(); save(); vibrate(12); toast(v === "reset" ? "Ajuste quitado" : "Metas actualizadas"); refresh();
 }
 function act(a, el) {
   if (a.startsWith("acct-")) return window.Acct && Acct.act(a, el);
@@ -2821,7 +2836,7 @@ if (window.Store && Store.available()) {
   if (!LS.getItem(KEY)) Store.getKV("backup").then(b => { if (b) { try { const n = normalizeState(JSON.parse(b)); if (!n.profile || !n.start) return; S = n; LS.setItem(KEY, JSON.stringify(n)); _plan = { k: "", v: null }; toast("Recuperamos tus datos"); go("#/hoy"); if (parseHash()[0] === "hoy") render(); } catch {} } }).catch(() => {});
   if (S.start) Store.persist();
 }
-if (location.hostname === "localhost" && LS.getItem("reto90.debug")) window.__reto = { postSlot, mealLabel, exAvail, okLevel, MUSC_PREF, nextAction, suggestions, drive, get S() { return S; }, set S(v) { S = v; }, MEALS, weekMenu, shopData, avoidSet, ALG, cons, SESSIONS, planCalc, D, C, blocksOf, altsFor, suggest, equip, render, calSuggestion, weightTrend, optItems, dietPlan, dietPdf, dietText, weekNum, estMin, effortTag, incFor, liftCap, famOf, swapKey, navyBf, bodyFat, expressBlocks, shortDays, reviewCount, exProgress, migrateSwaps, routineAdvice, applyAdapt, exTrend, phaseOf, weekLabel, blockOf, observedTdee, adherence, autoReview, strengthUp, avgSteps, deloadWeek, reviewAdvice, suggestions, sessMin, MUSC_MIN, volOf, normalizeState, timeSet, dayTime, cardioNeed, weekCardio, planRate, goalEta, goalInfo, goalError, goalReached, timeOptions, cardioStep, cardioDone, cardioMin, baseCardio, foodDeficit, rateNeeded, restWalk, liftOf, minKg, canPair, recKcal, ensureCustom, cardioLack, calCard, TIMES, resetPlan() { _plan = { k: "", v: null }; } };
+if (location.hostname === "localhost" && LS.getItem("reto90.debug")) window.__reto = { postSlot, mealLabel, exAvail, okLevel, MUSC_PREF, nextAction, suggestions, drive, get S() { return S; }, set S(v) { S = v; }, MEALS, weekMenu, shopData, avoidSet, ALG, cons, SESSIONS, planCalc, D, C, blocksOf, altsFor, suggest, equip, render, calSuggestion, weightTrend, optItems, dietPlan, dietPdf, dietText, weekNum, estMin, effortTag, incFor, liftCap, famOf, swapKey, navyBf, bodyFat, expressBlocks, shortDays, reviewCount, exProgress, migrateSwaps, routineAdvice, applyAdapt, exTrend, phaseOf, weekLabel, blockOf, observedTdee, adherence, autoReview, strengthUp, avgSteps, deloadWeek, reviewAdvice, suggestions, sessMin, MUSC_MIN, volOf, normalizeState, timeSet, dayTime, cardioNeed, weekCardio, planRate, goalEta, goalInfo, goalError, goalReached, timeOptions, cardioStep, cardioDone, cardioMin, baseCardio, foodDeficit, rateNeeded, restWalk, liftOf, minKg, canPair, recKcal, ensureCustom, cardioLack, calCard, effAdj, nextAdj, adjRules, TIMES, resetPlan() { _plan = { k: "", v: null }; } };
 const applyTheme = () => {
   const t = S.theme === "light" || S.theme === "dark" ? S.theme : null, root = document.documentElement;
   if (t) root.dataset.theme = t; else delete root.dataset.theme;

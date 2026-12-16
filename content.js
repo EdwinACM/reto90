@@ -125,6 +125,14 @@ window.CONTENT = {
       { when: "La cintura sube más rápido que la fuerza", act: "Baja unas 150 kcal: el superávit es demasiado grande para tu nivel." },
       { when: "Tu fuerza baja y duermes poco o estás cansado", act: "No cambies las calorías: duerme más y haz una semana de descarga." },
     ],
+    hold: [
+      { when: "Tu peso cambia menos del 0.3 % por semana", act: "Te estás manteniendo. No cambies nada." },
+      { when: "Subes 0.3 % o más por semana durante 2 semanas", act: "Si seguiste el plan al 85 % o más, baja 150 kcal." },
+      { when: "Bajas 0.3 % o más por semana durante 2 semanas", act: "Si seguiste el plan al 85 % o más, sube 150 kcal." },
+    ],
+    medic: [
+      { when: "Embarazo o posparto, menor de 18 años o peso bajo", act: "El plan mantiene tu peso y la app no ajusta tus calorías. Cualquier cambio, con tu médico." },
+    ],
   },
   adjustLimit: "Cambia una sola cosa a la vez y espera 2 semanas. La app nunca baja de tu mínimo seguro de calorías.",
 
