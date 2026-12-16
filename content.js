@@ -41,6 +41,8 @@ window.CONTENT = {
     { q: "¿Cuánto peso uso?", a: "El primer día la app propone un peso de prueba. Elige uno con el que te sobren de 1 a 3 repeticiones: si te sobran más, súbelo; si no llegas al mínimo, bájalo. Desde la segunda sesión se ajusta con lo que registraste." },
     { q: "¿Qué significa “al fallo”?", a: "Es seguir hasta que ya no puedas hacer otra repetición con buena técnica. La app lo pide en la última vuelta de los ejercicios de aislamiento y de máquina. Con barra libre se deja 1 o 2 repeticiones en reserva para cuidar la espalda y las articulaciones." },
     { q: "¿Cómo cambio un ejercicio?", a: "Toca el ejercicio dentro del bloque y elige “Cambiar”. Verás opciones para el mismo músculo que puedes hacer con tu equipo. Si algo te duele, toca “Me duele este ejercicio” y lo reemplazamos por uno más seguro." },
+    { q: "¿Qué hago si tengo poco tiempo?", a: "En Ajustes, Tu tiempo, elige cuántos minutos puedes por sesión. La app deja primero los básicos, une ejercicios en biserie y reparte el cardio en lo que queda. Si solo cambia un día, usa “Tiempo de hoy” dentro de la sesión." },
+    { q: "¿Cómo sabe cuándo llego a mi meta?", a: "Suma lo que bajas por comida y por cardio, y descuenta una parte porque el cuerpo compensa. Con tres semanas de pesos registrados usa tu ritmo real. Es una estimación: si tu fecha no alcanza, te dice qué cambiar, y nunca baja tu comida del mínimo seguro." },
     { q: "¿Puedo entrenar sin gimnasio?", a: "Sí. En Entreno elige Gimnasio, Mancuernas o Sin equipo y el plan se adapta. Puedes cambiar de modalidad cuando quieras." },
     { q: "¿Cómo cambio mi nivel o empiezo de nuevo?", a: "En Ajustes, “Nivel” lo cambia al instante. “Volver a comenzar” te deja empezar un plan nuevo, repetir el cuestionario o borrar todo." },
     { q: "¿Cómo paso mis datos a otro teléfono?", a: "Entra con tu usuario y tu contraseña en el teléfono nuevo y pide autorización. Cuando la apruebes desde el teléfono anterior, tus datos pasan solos. Las fotos no se mueven: se quedan en el teléfono donde las tomaste." },
@@ -173,8 +175,8 @@ window.CONTENT = {
   <p>Ojo: para la <em>fuerza máxima</em> siguen siendo mejores las cargas altas. Si lo que buscas es solo el tamaño del músculo, estas técnicas funcionan.</p>`,
 
   cardioGuide: `<p><strong>Para qué sirve:</strong> gastar calorías extra sin cansar tus piernas para el siguiente entreno. Por eso la base es un cardio suave y constante.</p>
-  <ul><li><strong>Caminadora:</strong> inclinación de 6 a 10 %, velocidad de 5.5 a 6.5 km/h y sin agarrarte de los pasamanos.</li>
-  <li><strong>Elíptica:</strong> resistencia de 6 a 8, unas 120 a 140 zancadas por minuto y la espalda recta.</li>
+  <ul><li><strong>Caminadora:</strong> si empiezas, inclinación de 2 a 3 % y 5 a 5.5 km/h; en nivel intermedio, de 3 a 5 % y 5 a 6 km/h; en avanzado, de 6 a 10 % y 5.5 a 6.5 km/h. Sin agarrarte de los pasamanos.</li>
+  <li><strong>Elíptica:</strong> resistencia de 5 a 8, unas 120 a 140 zancadas por minuto y la espalda recta.</li>
   <li><strong>Cómo saber que vas bien:</strong> puedes hablar frases cortas, pero no cantar. Si no puedes hablar, baja el ritmo.</li>
   <li><strong>Calentamiento:</strong> los primeros 3 a 5 minutos, más suaves.</li>
   <li><strong>Intervalos (opcional, desde la semana 5 y solo en tu sesión larga):</strong> 5 minutos suaves, 8 rondas de 30 segundos fuertes (8 de 10) con 90 segundos suaves, y 5 minutos suaves. Si tus piernas no se recuperan para el siguiente entreno, vuelve al ritmo suave.</li>
@@ -310,5 +312,9 @@ window.CONTENT = {
     { t: "Ejercicio durante el embarazo", w: "Colegio Estadounidense de Obstetras y Ginecólogos", u: "https://pubmed.ncbi.nlm.nih.gov/30410829/" },
     { t: "Guías de actividad física", w: "Organización Mundial de la Salud, 2020", u: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7719906/" },
     { t: "Pasos diarios y salud", w: "Paluch y colaboradores, 2022", u: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9289978/" },
+    { t: "Cuánto cardio para bajar de peso", w: "Jayedi y colaboradores, 2024", u: "https://pubmed.ncbi.nlm.nih.gov/39724371/" },
+    { t: "Entrenar con poco tiempo", w: "Iversen y colaboradores, 2021", u: "https://pubmed.ncbi.nlm.nih.gov/34125411/" },
+    { t: "El cuerpo compensa parte de lo que quemas", w: "Careau y colaboradores, 2021", u: "https://par.nsf.gov/servlets/purl/10292583" },
+    { t: "Gasto de caminar y otras actividades", w: "Compendio de Actividades Físicas, 2024", u: "https://pacompendium.com/walking/" },
   ],
 };

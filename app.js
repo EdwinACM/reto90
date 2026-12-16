@@ -20,7 +20,7 @@ const LS = (() => { const mem = {}; let ok = true; try { localStorage.setItem("_
 const todayISO = (d = new Date()) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); };
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return todayISO(d); };
 const diffDays = (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 864e5);
-const defaults = () => ({ body: {}, prs: {}, lastExport: null, tips: {}, swaps: {}, accent: "naranja", photos: false, avoid: {}, autoDl: null, calAt: null, fb: {}, goalKg: null, notify: false, wake: true, myEx: {}, custom: {}, units: { w: "kg", l: "cm" }, notes: {}, enotes: {}, badges: {}, badgesInit: false, theme: "auto", sound: true, remind: { train: "18:00", weigh: "07:00" }, profile: null, cardio: {}, intro: false, start: null, weekend: "sab", mode: "gym", weights: {}, waists: {}, checks: {}, hist: {}, picks: {}, eaten: {}, reviews: {}, wt: {}, voice: false, dietBreak: null, kin: {}, adapt: { vol: {}, log: [] }, express: {}, short: null });
+const defaults = () => ({ body: {}, prs: {}, lastExport: null, tips: {}, swaps: {}, accent: "naranja", photos: false, avoid: {}, autoDl: null, calAt: null, fb: {}, goalKg: null, notify: false, wake: true, myEx: {}, custom: {}, units: { w: "kg", l: "cm" }, notes: {}, enotes: {}, badges: {}, badgesInit: false, theme: "auto", sound: true, remind: { train: "18:00", weigh: "07:00" }, profile: null, cardio: {}, intro: false, start: null, weekend: "sab", mode: "gym", weights: {}, waists: {}, checks: {}, hist: {}, picks: {}, eaten: {}, reviews: {}, wt: {}, voice: false, dietBreak: null, kin: {}, adapt: { vol: {}, log: [] }, express: {}, short: null, tday: {}, maint: false, goalDate: null });
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = o => !!o && typeof o === "object" && !Array.isArray(o);
 const okKey = k => typeof k === "string" && k.length < 80 && !(k in Object.prototype);   // excluye __proto__, constructor, toString, valueOf…
@@ -34,6 +34,8 @@ const HEALTH_OPTS = { inj: ["hombro", "rodilla", "espalda", "muñeca"], cond: ["
 const cleanHealth = h => { const o = {}; Object.keys(HEALTH_OPTS).forEach(k => { o[k] = isObj(h) && Array.isArray(h[k]) ? HEALTH_OPTS[k].filter(x => h[k].includes(x)) : []; }); return o; };
 const cleanName = v => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 30) : "";
 const FOCUS_OPTS = [["pecho", "Pecho"], ["espalda", "Espalda"], ["hombro", "Hombros"], ["bíceps", "Bíceps"], ["tríceps", "Tríceps"], ["cuádriceps", "Cuádriceps"], ["femoral", "Femoral"], ["glúteo", "Glúteo"], ["pantorrilla", "Pantorrilla"]];
+const r5n = x => Math.round(x / 5) * 5;
+const TIMES = [30, 45, 60, 75, 90, 105, 120], WALKS = [0, 15, 30, 45, 60];   // minutos por sesión (con calentamiento y cardio) y caminata en días de descanso
 const MYEX_MUSC = ["pecho", "espalda", "hombro", "hombro posterior", "bíceps", "tríceps", "cuádriceps", "femoral", "glúteo", "pantorrilla", "abdomen", "trapecio", "antebrazo", "aductores"];
 function registerMyEx(id, e) {
   D.EX[id] = { id: "custom", name: e.name, muscle: e.muscle.charAt(0).toUpperCase() + e.muscle.slice(1), cues: ["Ejercicio propio."], custom: true };
@@ -53,7 +55,7 @@ function normalizeState(raw) {
   d.custom = {}; if (isObj(raw.custom)) Object.keys(raw.custom).slice(0, 40).forEach(key => { if (!/^(libre|[A-Za-z]{2,12})\|(gym|db|home)$/.test(key) || !Array.isArray(raw.custom[key])) return; d.custom[key] = raw.custom[key].slice(0, 16).map(cleanBlockIn).filter(Boolean); });
   if (isObj(raw.profile)) {
     const p = raw.profile, e = isObj(p.equip) ? p.equip : {};
-    const pr = { name: cleanName(p.name), sex: ["m", "f"].includes(p.sex) ? p.sex : null, age: numIn(p.age, 14, 90), h: numIn(p.h, 120, 220), kg: numIn(p.kg, 30, 250), level: Object.keys(C.levels).includes(p.level) ? p.level : "medio", goal: Object.keys(C.goals).includes(p.goal) ? p.goal : "recomp", health: cleanHealth(p.health), pct: [5, 10, 15, 20].includes(p.pct) ? p.pct : null, days: [3, 4, 5, 6].includes(p.days) ? p.days : 6, meals: [3, 4, 5, 6].includes(p.meals) ? p.meals : 6, diet: ["omni", "veg"].includes(p.diet) ? p.diet : "omni", adj: numIn(p.adj, -450, 450) ?? 0, equip: { bench: e.bench !== false, bar: e.bar === true, dbMax: [10, 20, 30, 40].includes(e.dbMax) ? e.dbMax : 20, pull: e.pull === true, dips: e.dips === true }, focus: Array.isArray(p.focus) ? [...new Set(p.focus.filter(x => FOCUS_OPTS.some(f => f[0] === x)))].slice(0, 2) : [] };
+    const pr = { name: cleanName(p.name), sex: ["m", "f"].includes(p.sex) ? p.sex : null, age: numIn(p.age, 14, 90), h: numIn(p.h, 120, 220), kg: numIn(p.kg, 30, 250), level: Object.keys(C.levels).includes(p.level) ? p.level : "medio", goal: Object.keys(C.goals).includes(p.goal) ? p.goal : "recomp", health: cleanHealth(p.health), pct: [5, 10, 15, 20].includes(p.pct) ? p.pct : null, days: [3, 4, 5, 6].includes(p.days) ? p.days : 6, meals: [3, 4, 5, 6].includes(p.meals) ? p.meals : 6, diet: ["omni", "veg"].includes(p.diet) ? p.diet : "omni", adj: numIn(p.adj, -450, 450) ?? 0, time: TIMES.includes(p.time) ? p.time : null, walk: WALKS.includes(p.walk) ? p.walk : null, equip: { bench: e.bench !== false, bar: e.bar === true, dbMax: [10, 20, 30, 40].includes(e.dbMax) ? e.dbMax : 20, pull: e.pull === true, dips: e.dips === true }, focus: Array.isArray(p.focus) ? [...new Set(p.focus.filter(x => FOCUS_OPTS.some(f => f[0] === x)))].slice(0, 2) : [] };
     if (pr.sex && pr.age && pr.h && pr.kg) { if (pr.pct === null) pr.pct = C.goals[pr.goal].pace; d.profile = pr; }
   }
   d.start = d.profile && validDate(raw.start) ? raw.start : null;
@@ -75,7 +77,7 @@ function normalizeState(raw) {
   d.body = cleanMap(raw.body, v => { if (!isObj(v)) return null; const o = {}; ["pecho", "brazo", "muslo", "cadera", "hombros", "pantorrilla", "cuello"].forEach(k => { const n = numIn(v[k], 10, 250); if (n !== null) o[k] = n; }); return o; });
   d.checks = cleanMap(raw.checks, v => { if (!isObj(v)) return null; const o = {}; Object.keys(v).forEach(k => { if (!okKey(k)) return; if (k === "water") { const n = numIn(v[k], 0, 10000); if (n !== null) o[k] = n; } else if (k === "steps") { const n = numIn(v[k], 0, 100000); if (n !== null) o[k] = n; } else if (k === "sleep" || /^s_[A-Za-z]{2,12}$/.test(k)) o[k] = v[k] === true; }); return o; });
   d.eaten = cleanMap(raw.eaten, v => { if (!isObj(v)) return null; const o = {}; Object.keys(v).forEach(k => { if (SLOTS.has(k) && v[k] === true) o[k] = true; }); return o; });
-  d.cardio = cleanMap(raw.cardio, v => { if (!isObj(v)) return null; const o = {}; Object.keys(v).forEach(k => { if (okKey(k) && /^[A-Za-z]{2,12}-(gym|db|home)-\d{1,2}$/.test(k) && isObj(v[k])) o[k] = { done: v[k].done === true, min: numIn(v[k].min, 0, 300) ?? 0, ...(numIn(v[k].km, 0.1, 300) ? { km: numIn(v[k].km, 0.1, 300) } : {}), kind: ["cam", "eli", "run"].includes(v[k].kind) ? v[k].kind : "cam" }; }); return o; });
+  d.cardio = cleanMap(raw.cardio, v => { if (!isObj(v)) return null; const o = {}; Object.keys(v).forEach(k => { if (okKey(k) && /^[A-Za-z]{2,12}-(gym|db|home)-\d{1,2}$/.test(k) && isObj(v[k])) o[k] = { done: v[k].done === true, min: numIn(v[k].min, 0, 300) ?? 0, ...(numIn(v[k].km, 0.1, 300) ? { km: numIn(v[k].km, 0.1, 300) } : {}), ...(numIn(v[k].kcal, 5, 5000) ? { kcal: numIn(v[k].kcal, 5, 5000) } : {}), kind: ["cam", "eli", "run"].includes(v[k].kind) ? v[k].kind : "cam" }; }); return o; });
   d.hist = {}; if (isObj(raw.hist)) Object.keys(raw.hist).forEach(k => { if (!okKey(k) || !D.EX[k] || !Array.isArray(raw.hist[k])) return; d.hist[k] = raw.hist[k].slice(-400).filter(x => isObj(x) && validDate(x.d) && Array.isArray(x.sets)).map(x => ({ d: x.d, sets: x.sets.slice(0, 12).map(t => isObj(t) ? { w: numIn(t.w, 0, 1000), r: numIn(t.r, 0, 1000), done: t.done === true, f: t.f === true, ...([0, 2, 4].includes(t.q) ? { q: t.q } : {}) } : { w: null, r: null, done: false }) })); });
   d.picks = {}; if (isObj(raw.picks)) Object.keys(raw.picks).forEach(k => { if (SLOTS.has(k) && Number.isInteger(raw.picks[k]) && raw.picks[k] >= 0 && raw.picks[k] < 30) d.picks[k] = raw.picks[k]; });
   d.swaps = {}; if (isObj(raw.swaps)) Object.keys(raw.swaps).forEach(k => { if (!okKey(k) || typeof raw.swaps[k] !== "string" || !D.EX[raw.swaps[k]]) return; const m = k.match(/^[A-Za-z]{2,12}\|(gym|db|home)\|(.+)$/); if (m && (/^\d{1,2}\|\d{1,2}$/.test(m[2]) || /^[a-z0-9_]{2,30}$/.test(m[2]))) d.swaps[k] = raw.swaps[k]; });
@@ -86,8 +88,10 @@ function normalizeState(raw) {
   d.voice = raw.voice === true; d.dietBreak = validDate(raw.dietBreak) ? raw.dietBreak : null;
   d.kin = cleanMap(raw.kin, v => numIn(v, 0, 9000));
   d.express = {}; if (isObj(raw.express)) Object.keys(raw.express).sort().slice(-30).forEach(k => { if (/^\d{4}-\d{2}-\d{2}\|[A-Za-z]{2,12}$/.test(k) && validDate(k.slice(0, 10)) && raw.express[k] === true) d.express[k] = true; });
+  d.tday = {}; if (isObj(raw.tday)) Object.keys(raw.tday).sort().slice(-30).forEach(k => { if (/^\d{4}-\d{2}-\d{2}\|[A-Za-z]{2,12}$/.test(k) && validDate(k.slice(0, 10)) && TIMES.includes(raw.tday[k])) d.tday[k] = raw.tday[k]; });
+  d.maint = raw.maint === true; d.goalDate = validDate(raw.goalDate) ? raw.goalDate : null;
   d.short = isObj(raw.short) && Number.isInteger(raw.short.wk) && raw.short.wk > 0 && [2, 3, 4, 5].includes(raw.short.days) ? { wk: raw.short.wk, days: raw.short.days, wds: Array.isArray(raw.short.wds) ? [...new Set(raw.short.wds.filter(x => Number.isInteger(x) && x >= 0 && x <= 6))].slice(0, 5) : [] } : null;
-  d.adapt = { vol: {}, log: [] }; if (isObj(raw.adapt)) { if (isObj(raw.adapt.vol)) Object.keys(raw.adapt.vol).forEach(g => { const n = numIn(raw.adapt.vol[g], -6, 6); if (MYEX_MUSC.includes(g) && n && Number.isInteger(n)) d.adapt.vol[g] = n; }); if (Array.isArray(raw.adapt.log)) d.adapt.log = raw.adapt.log.filter(x => isObj(x) && validDate(x.d) && typeof x.t === "string").slice(-40).map(x => ({ d: x.d, t: x.t.replace(/[<>&"\u0000-\u001f]/g, "").slice(0, 160) })); }
+  d.adapt = { vol: {}, log: [] }; if (isObj(raw.adapt)) { if (isObj(raw.adapt.vol)) Object.keys(raw.adapt.vol).forEach(g => { const n = numIn(raw.adapt.vol[g], -6, 6); if (MYEX_MUSC.includes(g) && n && Number.isInteger(n)) d.adapt.vol[g] = n; }); { const c = numIn(raw.adapt.cardio, 0, 150); if (c) d.adapt.cardio = r5n(c); } if (Array.isArray(raw.adapt.log)) d.adapt.log = raw.adapt.log.filter(x => isObj(x) && validDate(x.d) && typeof x.t === "string").slice(-40).map(x => ({ d: x.d, t: x.t.replace(/[<>&"\u0000-\u001f]/g, "").slice(0, 160) })); }
   d.wt = {}; if (isObj(raw.wt)) Object.keys(raw.wt).sort().slice(-400).forEach(k => { const v = raw.wt[k]; if (!/^\d{4}-\d{2}-\d{2}\|[A-Za-z]{2,12}$/.test(k) || !validDate(k.slice(0, 10)) || !isObj(v)) return; const s0 = numIn(v.s, 1e12, 1e13); if (s0 === null) return; const sp = {}; if (isObj(v.sp)) Object.keys(v.sp).slice(0, 24).forEach(b => { const x = v.sp[b]; if (/^\d{1,2}$/.test(b) && Array.isArray(x)) { const a = numIn(x[0], 0, 86400), z = numIn(x[1], 0, 86400); if (a !== null && z !== null && z >= a) sp[b] = [a, z]; } }); d.wt[k] = { s: s0, e: v.e == null ? null : numIn(v.e, s0, s0 + 864e5), pz: numIn(v.pz, 0, 864e5) ?? 0, pa: numIn(v.pa, s0, s0 + 864e5) ?? 0, la: numIn(v.la, s0, s0 + 864e5) ?? s0, sp, rt: Array.isArray(v.rt) ? v.rt.slice(-80).filter(x => Array.isArray(x) && numIn(x[0], 0, 40) !== null && numIn(x[1], 1, 1800) !== null).map(x => [x[0], x[1]]) : [], lt: numIn(v.lt, 0, 86400), lb: numIn(v.lb, 0, 40), pr: numIn(v.pr, 0, 500) ?? 0, ...(v.m === true ? { m: true } : {}) }; if (v.e != null && d.wt[k].e === null) delete d.wt[k]; });
   return d;
 }
@@ -323,8 +327,12 @@ function goalTune(bl, goal) {
 }
 const ACCESORIOS = new Set(["trapecio", "antebrazo", "aductores"]);   // se atienden al final y solo si queda tiempo
 const LIFT_CAP = { nuevo: 60, medio: 75, alto: 90 };   // minutos de pesas por sesión según nivel (sin contar cardio)
-const liftCap = () => LIFT_CAP[effLevel()] || 75;
-const roomFor = bl => { const c = liftCap(); return estMin(bl) < c + 20 && estMin(bl.filter(b => b.t !== "cardio")) < c; };
+/* Con «Tu tiempo» la sesión completa (calentamiento, pesas y cardio) cabe en los minutos que la persona eligió */
+const LIFT_FLOOR = { 30: 30, 45: 33, 60: 42, 75: 50, 90: 58, 105: 68, 120: 75 };   // minutos de pesas que el cardio nunca quita
+const timeSet = () => (S.profile && S.profile.time) || 0;
+const liftOf = bl => estMin(bl.filter(b => b.t !== "cardio"));
+const liftCap = () => { const c = LIFT_CAP[effLevel()] || 75, T = timeSet(); if (!T) return c; const N = S.profile.days || 6; return Math.min(c, Math.max(LIFT_FLOOR[T], T - Math.max(0, cardioNeed() - (7 - N) * restWalk()) / N)); };
+const roomFor = bl => { const c = liftCap(); if (timeSet()) return liftOf(bl) < c * 1.25;   /* fitWeek lo compacta después con biseries */ return estMin(bl) < c + 20 && estMin(bl.filter(b => b.t !== "cardio")) < c; };
 /* Recorta la sesión al tope: primero vueltas de aislamientos y abdomen (mín. 2), luego el último aislamiento si hay de sobra */
 function fitTime(bl) {
   const c = liftCap() + (((S.profile && S.profile.focus) || []).length ? 10 : 0), lift = () => estMin(bl.filter(b => b.t !== "cardio")); let guard = 0;
@@ -340,6 +348,56 @@ function fitTime(bl) {
   return bl;
 }
 const estMin = bl => 8 + bl.reduce((a, b) => a + (b.t === "cardio" ? cardioMin(b) : b.rounds * (b.items.length * 0.75 + b.rest / 60)), 0);
+const LEG_M = new Set(["cuádriceps", "femoral", "glúteo"]), PUSH_M = new Set(["pecho", "hombro"]);
+function canPair(a, b) {   // biserie sin estorbarse: músculos distintos, sin barra libre y sin agotar al ayudante del básico
+  const g = D.MUSCLE[a], h = D.MUSCLE[b], A = COMPOUND.has(a), B = COMPOUND.has(b);
+  if (g === h || FREE_BAR.has(a) || FREE_BAR.has(b)) return false;
+  if (A && B) return LEG_M.has(g) !== LEG_M.has(h) || (PUSH_M.has(g) && h === "espalda") || (PUSH_M.has(h) && g === "espalda");   // empuje con jalón, o pierna con torso
+  return !(A && (SYNERGY[g] || []).includes(h)) && !(B && (SYNERGY[h] || []).includes(g));
+}
+/* Ajusta las pesas a «cap» minutos: quita vueltas extra, une en biseries y al final suelta lo que más sobra en la semana.
+   El primer básico siempre se queda; un músculo solo baja de 4 series semanales si ya no hay otra forma (Iversen 2021). */
+function fitLift(bl, cap, weekVol, rest) {
+  const foc = (S.profile && S.profile.focus) || [], isAbs = b => b.items.every(it => ABS.has(it.k)), comp = b => b.items.some(it => COMPOUND.has(it.k)); let guard = 0;
+  for (rest(bl); liftOf(bl) > cap && guard++ < 80; rest(bl)) {
+    const L = bl.filter(b => b.t !== "cardio"), back = [...L].reverse(), head = L[0];
+    const extra = back.find(b => !comp(b) && b.rounds > 3); if (extra) { extra.rounds--; continue; }
+    const abs = L.find(b => isAbs(b) && (b.rounds > 2 || b.items.length > 1)); if (abs) { if (abs.rounds > 2) abs.rounds--; else { abs.items.pop(); abs.t = abs.items.length > 1 ? "bi" : "uni"; } continue; }
+    const one = L.filter(b => (b !== head || cap <= 33) && b.items.length === 1), mates = a => one.filter(b => b !== a && canPair(a.items[0].k, b.items[0].k)), few = (x, y) => mates(x).length - mates(y).length;
+    const A = one.filter(a => mates(a).length).sort(few)[0];   // primero el que tiene menos opciones de pareja
+    if (A) { const B = mates(A).sort(few)[0], at = bl.indexOf(A) < bl.indexOf(B) ? A : B, off = at === A ? B : A; at.items.push(off.items[0]); at.t = "bi"; at.rounds = Math.max(at.rounds, off.rounds); bl.splice(bl.indexOf(off), 1); continue; }
+    const main = back.find(b => b.rounds > 3); if (main) { main.rounds--; continue; }
+    const V = weekVol(), all = L.flatMap(b => b.items.map(it => ({ b, it }))), score = ({ b, it }) => { const g = D.MUSCLE[it.k]; return ABS.has(it.k) ? 60 : ACCESORIOS.has(g) ? 50 : (V[g] || 0) - b.rounds - 4 - (foc.includes(g) ? 20 : 0) - (!COMPOUND.has(it.k) ? 0 : L.some(q => q.items.some(o => o !== it && COMPOUND.has(o.k) && D.MUSCLE[o.k] === g)) ? 1 : 8); };   // el segundo básico del mismo músculo sí puede salir
+    const out = all.length > 2 && all.filter(x => x.b !== head).sort((x, y) => score(y) - score(x))[0];
+    if (out) { out.b.items.splice(out.b.items.indexOf(out.it), 1); if (!out.b.items.length) bl.splice(bl.indexOf(out.b), 1); else out.b.t = out.b.items.length > 1 ? "bi" : "uni"; continue; }
+    const two = back.find(b => b.rounds > 2); if (!two) break; two.rounds--;
+  }
+  return bl;
+}
+const floor5 = x => Math.max(0, Math.floor(x / 5) * 5);
+const newCardio = (sid, m, min) => ({ t: "cardio", rounds: 1, rest: 0, items: [], min, kind: "z2", note: "", key: `${sid}-${m}-99`, sid });
+/* Semana completa: primero las pesas caben en su parte y luego el cardio que pide la meta se reparte en lo que queda (pierna, la mitad) */
+function fitWeek(ss, lv, dl) {
+  const T = timeSet(); if (!T) return ss;
+  const cap = liftCap(), need = cardioNeed() - (7 - ss.length) * restWalk(), goal = S.profile.goal || "recomp", rest = bl => { assignRest(bl, lv, dl); goalTune(bl, goal); };
+  ["gym", "db", "home"].forEach(m => {
+    const weekVol = () => { const V = {}; ss.forEach(x => volOf(x[m], V)); return V; }, old = ss.map(x => x[m].find(b => b.t === "cardio"));
+    ss.forEach(x => { x[m] = x[m].filter(b => b.t !== "cardio"); }); ss.forEach(x => fitLift(x[m], cap, weekVol, rest));
+    const room = ss.map(x => Math.min(60, floor5(T - liftOf(x[m])))), c = ss.map(() => 0), w = ss.map(x => /^legs/.test(x.id) ? 2 : 1);
+    for (let left = need; left > 0;) { const i = ss.map((_, j) => j).filter(j => room[j] >= (c[j] ? c[j] + 5 : 10)).sort((a, b) => (c[a] + 5) * w[a] - (c[b] + 5) * w[b])[0]; if (i === undefined) break; const st = c[i] ? 5 : 10; c[i] += st; left -= st; }
+    ss.forEach((x, i) => { x.focus = x.focus.replace(" · cardio largo", ""); if (c[i]) x[m].push(old[i] ? { ...old[i], min: c[i] } : newCardio(x.id, m, c[i])); x[m].forEach((b, j) => { b.idx = j; }); });
+  });
+  return ss;
+}
+/* «Hoy tengo otro tiempo»: la misma sesión, ajustada solo por hoy */
+const dayTime = sid => (S.tday && S.tday[todayISO() + "|" + sid]) || 0;
+function fitDay(s, bl, T) {
+  const lv = effLevel(), dl = deloadWeek(weekNum()) || autoDlOn(), goal = S.profile.goal || "recomp", old = bl.find(b => b.t === "cardio"), want = old ? cardioMin(old) : 0;
+  const nb = bl.filter(b => b.t !== "cardio").map(b => ({ ...b, items: [...b.items] }));
+  fitLift(nb, Math.max(LIFT_FLOOR[T], T - want), () => volOf(nb), x => { assignRest(x, lv, dl); goalTune(x, goal); });
+  const min = Math.min(60, floor5(T - liftOf(nb)), goal === "muscle" ? want : 60); if (min >= 10) nb.push({ ...(old || newCardio(s.id, S.mode, min)), min: min - (timeSet() ? 0 : phaseOf(weekNum()).cardioAdd || 0) });
+  return nb;
+}
 /* Si algún músculo queda corto en la semana, se añade un bloque de aislamiento en un día que ya trabaja esa zona */
 const famOf = k => { if (!_fam) { _fam = {}; Object.values(D.FAMILIES).forEach(f => f.items.forEach(i => { (_fam[i.k] = _fam[i.k] || []).push(f.name); })); } return _fam[k] || []; };
 let _fam = null;
@@ -402,7 +460,7 @@ function balanceMuscles(ss, lv, dl = false) {
     });
     { const V = {}; ss.forEach(x => volOf(x[m], V)); Object.keys(V).forEach(g => { if (MUSC_MIN[g] === undefined || foc.includes(g)) return; const ceil = Math.max(Math.round(needOf(g) * 1.5), (SMALL_MUSC.has(g) || g === "pantorrilla" ? 20 : 26)); let guard = 0;
       while (V[g] > ceil && guard++ < 30) { const b = ss.flatMap(x => x[m]).filter(q => q.t !== "cardio" && q.rounds > 2 && q.items.some(it => D.MUSCLE[it.k] === g) && !q.items.some(it => COMPOUND.has(it.k))).sort((a, c) => c.rounds - a.rounds)[0]; if (!b) break; b.rounds--; V[g] -= b.items.filter(it => D.MUSCLE[it.k] === g).length; } }); }
-    ss.forEach(x => { x[m] = fitTime(capAbs(sequenceBlocks(x[m]))); assignRest(x[m], lv, dl); goalTune(x[m], gl); x[m].forEach((b, i) => { b.idx = i; }); });
+    ss.forEach(x => { x[m] = capAbs(sequenceBlocks(x[m])); if (!timeSet()) fitTime(x[m]); assignRest(x[m], lv, dl); goalTune(x[m], gl); x[m].forEach((b, i) => { b.idx = i; }); });
     capAbsWeek(ss, m);
   });
   return ss;
@@ -426,11 +484,81 @@ function drive() {
   let g; try { g = goalInfo(); } catch (e) { return none; }
   if (!g || !g.goal || !(g.left > 0) || !g.kg) return none;
   const gap = g.left / g.kg, mode = p.goal || "recomp", sf = safety(g.kg); let cardio = 0, heavy = 0, note = "";
+  if (timeSet() && mode !== "muscle") return { ...none, gap };   // con «Tu tiempo», la dosis de cardio sale de cardioNeed()
   if (mode === "muscle") { heavy = gap > 0.08 ? 2 : gap > 0.03 ? 1 : 0; if (heavy) note = `Te faltan ${fwt(g.left, 1)} para tu meta de peso, así que el plan lleva más trabajo pesado: una vuelta extra en los primeros bloques${heavy === 2 ? " y en los siguientes" : ""}.`; }
   else { cardio = gap > 0.15 ? 15 : gap > 0.08 ? 10 : gap > 0.03 ? 5 : 0; if (mode === "recomp") cardio = Math.min(cardio, 10); if (cardio) note = `Te faltan ${fwt(g.left, 1)} para tu meta de peso, así que el cardio sube ${cardio} min en cada sesión que lo lleva.`; }
   if (cons() || sf.minor || sf.senior || sf.preg) { cardio = Math.min(cardio, 5); heavy = 0; note = cardio ? `Por tu salud, el cardio solo sube ${cardio} min aunque tu meta esté lejos.` : ""; }
   return { cardio, heavy, note, gap };
 }
+/* ───────── Cardio que pide la meta y fecha realista ─────────
+   Gasto: MET del Compendio 2024 menos 1 (lo que gastarías en reposo), y cuenta el 72 %: el cuerpo compensa alrededor de 28 % (Careau 2021).
+   Dosis: 150 min/semana de base; más solo si falta mucho o la fecha lo pide (Jayedi 2024). Tope 300, y 150 con condiciones de salud. */
+const KEEP = 0.72, WALK_MET = 3.8;
+const gentle = () => { const sf = safety(currentKg()); return cons() || sf.severe || sf.senior || sf.minor; };
+function cardioHow(k) {
+  const lv = effLevel(), easy = gentle();
+  if (k.id === "eli") return { met: easy ? 4 : 5, how: easy ? "Resistencia 3–5, paso cómodo y espalda recta." : "Resistencia 5–8, unas 120–140 zancadas por minuto y espalda recta." };
+  if (k.id === "run") return { met: 7.5, how: k.how };
+  if (S.mode !== "gym") return easy ? { met: 3.8, how: "Paso ligero en terreno plano." } : { met: 4.8, how: k.how };
+  return easy ? { met: 3.8, how: "Inclinación 0–1 %, 4.8–5.5 km/h, sin agarrarte de los pasamanos." } : lv === "nuevo" ? { met: 5.3, how: "Inclinación 2–3 %, 5–5.5 km/h, sin agarrarte de los pasamanos." } : lv === "alto" ? { met: 7, how: "Inclinación 6–10 %, 5.5–6.5 km/h, sin agarrarte de los pasamanos." } : { met: 5.3, how: "Inclinación 3–5 %, 5–6 km/h, sin agarrarte de los pasamanos." };
+}
+const netKcal = (min, met) => (met - 1) * currentKg() * min / 60;
+const cardioMet = () => cardioHow(cardioKind()).met;
+const baseCardio = () => (SPLITS[S.profile.days] || SPLITS[6]).reduce((a, id) => a + D.ARCH[id].gym.reduce((q, b) => q + (b.t === "cardio" ? b.min : 0), 0), 0);   // el factor de actividad ya lo supone
+const goalDateOk = () => !!S.goalDate && S.goalDate > todayISO();
+/* Déficit diario de la comida, sin los ajustes ya aplicados (esos corrigen el gasto estimado, no agrandan el déficit) */
+const foodDeficit = () => { const c = planCalc(), N = S.profile.days || 6; return c.brk ? c.maint * c.pct / 100 : c.maint - (c.train.kcal * N + c.rest.kcal * (7 - N)) / 7 + c.adj; };
+const rateNeeded = g => g.kg * Math.log(g.kg / g.goal) / Math.max(1, diffDays(S.goalDate, todayISO()) / 7);   // kg por semana para llegar en la fecha
+const cardioTop = () => { const sf = safety(currentKg()); return cons() || sf.minor || sf.senior || sf.preg ? 150 : 300; };
+function cardioNeed() {
+  const p = S.profile, T = timeSet() || 60, g = goalInfo(), mode = p.goal || "recomp", gap = g.left > 0 ? g.left / g.kg : 0; let n = mode === "muscle" && !g.hold ? 90 : 150;
+  if (!g.hold && g.dir < 0 && g.left > 0) {
+    if (mode === "fat") n = gap > 0.15 ? 250 : gap > 0.08 ? 200 : 150; else if (gap > 0.08) n = 180;
+    if (mode === "fat" && gap > 0.08) n = Math.max(n, (p.days || 6) * (T - LIFT_FLOOR[T]) + (7 - (p.days || 6)) * restWalk());   // falta mucho: usa el tiempo disponible
+    if (goalDateOk()) n = Math.max(n, baseCardio() + (Math.min(rateNeeded(g), g.kg * 0.01) * 7700 - foodDeficit() * 7) / (KEEP * netKcal(1, cardioMet())));
+  }
+  if (effLevel() === "nuevo" && (!S.start || weekNum() <= 4)) n *= 0.75;   // quien empieza sube poco a poco
+  return clamp(Math.round((n + ((S.adapt && S.adapt.cardio) || 0)) / 15) * 15, 0, cardioTop());
+}
+function weekCardio() { const ss = SESSIONS(), ses = ss.reduce((a, x) => a + blocksBase(x).reduce((q, b) => q + (b.t === "cardio" ? cardioMin(b) : 0), 0), 0), walk = (7 - ss.length) * restWalk(); return { ses, walk, total: ses + walk }; }
+/* Baja estimada por semana con el plan actual (kg) */
+function planRate() {
+  const w = weekCardio(), kg = currentKg(), met = cardioMet(), walk = (avgSteps() || 0) >= 9000 ? 0 : netKcal(w.walk, WALK_MET);   // con muchos pasos, la caminata ya está en tu gasto
+  const food = Math.max(0, foodDeficit()) * 7 / 7700, cardio = KEEP * (netKcal(w.ses - baseCardio(), met) + walk) / 7700;
+  return { ...w, food, cardio, rate: clamp(food + cardio, 0, kg * 0.01) };
+}
+const weeksAt = (g, rate) => rate > 0.02 ? g.kg * Math.log(g.kg / g.goal) / rate : null;
+/* Semanas para llegar: con tu ritmo real si ya hay 3 semanas de pesos; si no, con lo que da el plan */
+function goalEta(plan) {
+  const g = goalInfo(); if (g.hold || !(g.left > 0)) return null;
+  const real = !plan && g.real !== null && g.real * g.dir > 0.02 ? Math.abs(g.real) : null;
+  const w = g.dir > 0 ? g.left / (real || (g.lo + g.hi) / 2) : weeksAt(g, real || planRate().rate);
+  const days = Math.ceil((w || 0) * 7); return w && w < 520 ? { weeks: Math.max(1, Math.ceil(w)), days, date: addDays(todayISO(), days), real: real !== null } : { weeks: null, date: null, real: false };
+}
+function tryWith(patch, fn) { const p0 = S.profile, a0 = S.adapt, pl = _plan; const { cardio, ...pp } = patch; S.profile = { ...p0, ...pp }; if (cardio) S.adapt = { ...a0, cardio: ((a0 && a0.cardio) || 0) + cardio }; _plan = { k: "", v: pl.v }; try { return fn(); } finally { S.profile = p0; S.adapt = a0; _plan = pl; } }
+/* Qué cambio acerca más la meta, probado con el plan real */
+function timeOptions() {
+  const p = S.profile, T = timeSet(), now = goalEta(true), N = p.days || 6, wk = restWalk(), out = []; if (!T || !now || goalInfo().dir > 0) return out;
+  const add = (t, patch) => { const e = tryWith(patch, () => goalEta(true)); if (e && e.weeks && (!now.weeks || e.days <= now.days - 3)) out.push({ t, patch, weeks: e.weeks, days: e.days, date: e.date }); };
+  const nt = TIMES.find(x => x > T), nw = WALKS.find(x => x > wk); if (nt) add(`${nt} min por sesión en lugar de ${T}`, { time: nt }); if (N < 6) add(`${N + 1} días de pesas en lugar de ${N}`, { days: N + 1 }); if (N < 7 && nw) add(`Caminar ${nw} min en tus días de descanso`, { walk: nw });
+  const pc = C.goals[p.goal].paces.map(x => x[0]).find(x => x > (p.pct ?? p.def ?? C.goals.fat.pace)); if (p.goal === "fat" && pc) add(`Comer un poco menos (ritmo de ${pc} %)`, { pct: pc });
+  return out.sort((a, b) => a.days - b.days);
+}
+/* Peso estancado: si hay tiempo, primero sube el cardio; si no, la comida */
+function cardioStep() {
+  const mode = S.profile.goal || "recomp", T = timeSet(); if (!T || mode === "muscle" || goalInfo().hold) return null;
+  const now = weekCardio().total, wk = restWalk(), nw = WALKS.find(x => x > wk), room = ((S.adapt && S.adapt.cardio) || 0) < 150;
+  for (const a of [room && { cardio: 30 }, room && nw && { cardio: 30, walk: nw }, nw && { walk: nw }]) {
+    if (!a) continue; const t = tryWith(a, () => weekCardio().total); if (t < now + 15) continue;
+    return { t: `${now} → ${t} min de cardio a la semana`, d: `Cabe en tu tiempo${a.walk ? `, con caminatas de ${nw} min en tus días de descanso` : ""}. Se prueba antes de bajar la comida.`, act: a };
+  }
+  return null;
+}
+/* Cardio registrado en la semana en curso */
+function cardioDone(iso = todayISO()) { let min = 0, kcal = 0; weekDates(iso).forEach(d => Object.values(S.cardio[d] || {}).forEach(r => { if (r.done) { min += r.min; kcal += recKcal(r); } })); return { min: Math.round(min), kcal: Math.round(kcal) }; }
+const last7Cardio = () => Array.from({ length: 7 }, (_, i) => cardioDay(addDays(todayISO(), -i))).reduce((a, b) => a + b, 0);
+const cardioDay = iso => Object.values(S.cardio[iso] || {}).reduce((a, r) => a + (r.done ? r.min : 0), 0);
+const recKcal = r => Math.max(0, r.kcal ? r.kcal - currentKg() * r.min / 60 : netKcal(r.min, (cardioKinds().find(k => k.id === r.kind) ? cardioHow({ id: r.kind }) : { met: 5 }).met));   // la máquina cuenta también el reposo: se descuenta
 function mealAdvice() {
   const c = planCalc(), per = Math.round(c.train.p / MEAL_N()), top = Math.round(0.4 * c.kg), rec = clamp(Math.ceil(c.train.p / (0.4 * c.kg)), 3, 6);
   let t = `Con ${MEAL_N()} comidas, cada una lleva unos ${per} g de proteína.`;
@@ -441,9 +569,47 @@ function mealAdvice() {
   return { t, rec, per };
 }
 const coachBox = () => { const pcx = planCalc(), td = observedTdee(), n = [...pcx.notes, ...(td ? [`Con tus pesos y las comidas que marcas, tu gasto real ronda ${num(td)} kcal al día (la fórmula estima ${num(pcx.maint)}). Las sugerencias de ajuste usan el dato real.`] : []), mealAdvice().t]; return `<h2 class="sec">Cómo se ajustó a ti</h2><div class="group">${n.map(t => `<div class="row top"><div class="main"><div class="meta" style="margin:0;color:var(--label)">${esc(t)}</div></div></div>`).join("")}</div>`; };
+const timeFields = (ids, time, walk) => `
+    <div class="field"><label for="${ids}-time">Minutos por sesión</label><select id="${ids}-time"><option value="">Sin límite</option>${TIMES.map(t => `<option value="${t}" ${+time === t ? "selected" : ""}>${t} min</option>`).join("")}</select></div>
+    <div class="field"><label for="${ids}-walk">Caminata en días de descanso</label><select id="${ids}-walk"><option value="">La que sugiera la app</option>${WALKS.map(t => `<option value="${t}" ${walk !== "" && walk != null && +walk === t ? "selected" : ""}>${t ? t + " min" : "No puedo caminar"}</option>`).join("")}</select></div>`;
+const cardioText = () => { const w = weekCardio(), n = SESSIONS().length; return `${w.total} min por semana: ${w.ses} al terminar tus pesas${n < 7 ? ` y ${w.walk} caminando en tus días de descanso` : ""}`; };
+/* ¿Llegas a tu meta con este tiempo? Lo usan «Tu tiempo» y «Meta de peso» */
+function reachBox() {
+  const g = goalInfo(), row = (t, m, v) => `<div class="row top"><div class="main"><div class="title">${t}</div>${m ? `<div class="meta">${m}</div>` : ""}</div>${v ? `<span class="val" style="color:var(--label);font-weight:600">${v}</span>` : ""}</div>`;
+  if (g.hold) return `<h2 class="sec">Tu meta</h2><div class="group">${row("Mantener tu peso", S.maint ? "Comes lo que gastas y el cardio ronda los 150 min por semana, por salud." : "Por tu situación, la app no pone metas para bajar ni subir. Cualquier cambio, con tu médico.")}</div>`;
+  if (!(g.left > 0)) return goalReached() ? maintCard() : `<h2 class="sec">Tu meta</h2><div class="group">${row("Meta alcanzada", "Registra tu peso al menos 4 días de la semana para confirmarlo.")}</div>`;
+  const e = goalEta(), w = weekCardio(), T = timeSet(), down = g.dir < 0, miss = T ? cardioNeed() - w.total : 0, late = goalDateOk() && (!e.date || e.date > S.goalDate), out = [];
+  out.push(row(`${down ? "Bajar" : "Subir"} ${fwt(g.left, 1)}`, e.weeks ? `${e.weeks} ${e.weeks === 1 ? "semana" : "semanas"}, ${e.real ? "con tu ritmo real de las últimas 3 semanas" : "si cumples la comida y el cardio"}. Es una estimación.${!e.real && g.real !== null ? " Tu peso casi no ha cambiado en 3 semanas: revisa primero que cumplas el plan." : ""}` : "Con este plan casi no habría cambio de peso.", e.date ? shortDate(e.date) : "—"));
+  if (goalDateOk() && !late) out.push(row("Llegas a tiempo", `Tu fecha es el ${shortDate(S.goalDate)}.`));
+  if (late) {
+    const need = down ? rateNeeded(g) : g.left / Math.max(1, diffDays(S.goalDate, todayISO()) / 7), top = down ? g.kg * 0.01 : g.hi;
+    out.push(row(`No alcanza para el ${shortDate(S.goalDate)}`, `Harían falta ${fmt(wd(need), 2)} ${wU()} por semana${need > top ? `, y lo recomendable es no pasar de ${fmt(wd(top), 2)} ${wU()}. Mueve la fecha: el plan no baja tu comida del mínimo seguro` : ""}.`));
+  }
+  if (miss >= 15) out.push(row(`Faltan ${miss} min de cardio por semana`, "No caben en el tiempo que elegiste."));
+  const opts = (late || miss >= 15) && down ? timeOptions().slice(0, 3) : [];
+  return `<h2 class="sec">Tu meta</h2><div class="group">${out.join("")}</div>${opts.length ? `<h2 class="sec">Para llegar antes</h2><div class="group">${opts.map((o, i) => `<div class="row top"><div class="main"><div class="title">${esc(o.t)}</div><div class="meta">Llegas hacia el ${shortDate(o.date)}, en ${o.weeks} semanas</div></div><button class="btn small" data-topt="${i}">Aplicar</button></div>`).join("")}${late ? `<div class="row top"><div class="main"><div class="title">Mover mi fecha</div><div class="meta">${e.date ? `Al ${shortDate(e.date)}, con el plan de hoy` : "Elige otra fecha en Meta de peso"}</div></div>${e.date ? `<button class="btn small" data-act="movedate" data-d="${e.date}">Aplicar</button>` : ""}</div>` : ""}</div>` : late && e.date ? `<div class="btn-wrap"><button class="btn secondary" data-act="movedate" data-d="${e.date}">Mover mi fecha al ${shortDate(e.date)}</button></div>` : ""}`;
+}
+const maintCard = () => `<h2 class="sec">Llegaste a tu meta</h2><div class="group"><div class="row top"><div class="main"><div class="title">Pasar a mantenimiento</div><div class="meta">Tu promedio de 7 días ya está en ${fwt(goalInfo().goal, 1)}. Sube tu comida a lo que gastas para conservar el peso y el músculo. También puedes poner otra meta.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="maint">Mantener mi peso</button><button class="btn secondary" data-go="#/progreso/meta">Otra meta</button></div></div>`;
+function vYourTime() {
+  const p = S.profile, T = timeSet(), ss = SESSIONS(), w = weekCardio(), V = {}; ss.forEach(s => volOf(blocksBase(s), V));
+  const low = T ? Object.keys(MUSC_MIN).filter(g => !ACCESORIOS.has(g) && (V[g] || 0) < 4 && (g !== "abdomen")).map(muscName) : [], longest = Math.max(...ss.map(sessMin));
+  const bar = (a, b) => `<div class="tsplit" aria-hidden="true"><i style="flex:${Math.round(a)}"></i>${b ? `<i class="c" style="flex:${b}"></i>` : ""}${T > a + b ? `<i class="r" style="flex:${Math.round(T - a - b)}"></i>` : ""}</div>`;
+  return `${nav("Tu tiempo", { back: "Ajustes", to: "#/plan" })}
+  <div class="group" id="ytime">${timeFields("yt", p.time, p.walk)}
+    <div class="field"><label for="yt-days">Días de pesas por semana</label><select id="yt-days">${C.daysOptions.map(([k, v]) => `<option value="${k}" ${String(p.days || 6) === String(k) ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
+  <p class="note">${T ? "El tiempo incluye calentamiento, pesas y cardio." : "Sin límite, tu plan es el de siempre. Elige tus minutos y la app acomoda ejercicios y cardio para que quepan."}</p>
+  <h2 class="sec">Tu semana</h2><div class="group">${ss.map(s => { const bl = blocksBase(s), l = Math.round(liftOf(bl)), c = bl.filter(b => b.t === "cardio").reduce((a, b) => a + cardioMin(b), 0), n = bl.reduce((a, b) => a + b.items.length, 0), bi = bl.filter(b => b.items.length > 1).length;
+    return `<button class="row top" data-go="#/entreno/${s.id}"><div class="main"><div class="title">${esc(s.name)}</div><div class="meta">${l} min de pesas${c ? ` y ${c} de cardio` : ""}. ${n} ejercicios${bi ? `, ${bi} en biserie` : ""}</div>${S.custom && S.custom[s.id + "|" + S.mode] ? `<div class="meta">La editaste tú: no se ajusta sola.</div>` : ""}${T ? bar(l, c) : ""}</div><span class="val">${l + c} min</span></button>`; }).join("")}
+    <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${cardioText()}. ${esc(cardioKind().name)}: ${esc(cardioHow(cardioKind()).how)}</div></div></div></div>
+  ${T && longest <= T - 15 ? `<p class="note">Tu sesión más larga usa ${longest} de ${T} min. No hace falta llenar el resto: más series ya casi no suman para tu nivel.</p>` : ""}
+  ${low.length ? `<p class="note">Con este tiempo quedan por debajo de 4 series semanales, el mínimo para progresar: ${esc(low.join(", ").toLowerCase())}. Con 15 min más por sesión u otro día se cubren mejor.</p>` : ""}
+  ${reachBox()}`;
+}
 function activityBox() {
-  const ss = SESSIONS(), cardio = ss.reduce((a, x) => a + blocksOf(x).filter(b => b.t === "cardio").reduce((q, b) => q + (b.min || 0), 0), 0), walk = (7 - ss.length) * restWalk();
-  return `<h2 class="sec">Tu semana</h2><div class="group"><div class="row top"><div class="main"><div class="meta" style="margin:0;color:var(--label)">${ss.length} días de pesas, unos ${cardio} min de cardio y ${walk} min de caminata en tus días de descanso. Suman ${cardio + walk} min de actividad aparte de las pesas. La OMS recomienda entre 150 y 300 min de actividad moderada por semana y fuerza al menos 2 días.</div></div></div></div>`;
+  const n = SESSIONS().length, w = weekCardio(), d = cardioDone();
+  return `<h2 class="sec">Tu semana</h2><div class="group"><div class="row top"><div class="main"><div class="title">${d.min} de ${w.total} min de cardio</div><div class="meta">${n} días de pesas, con ${w.ses} min de cardio al terminar y ${w.walk} min de caminata en tus días de descanso.${d.kcal ? ` Llevas unas ${num(d.kcal)} kcal por encima del reposo.` : ""} La OMS recomienda entre 150 y 300 min de actividad moderada por semana.</div></div></div>
+  <button class="row" data-act="logcardio"><div class="main"><div class="title">Registrar caminata o cardio</div><div class="meta">Minutos, distancia y calorías</div></div>${I.chev}</button>
+  <button class="row" data-go="#/plan/tiempo"><div class="main"><div class="title">Tu tiempo</div><div class="meta">${timeSet() ? `${timeSet()} min por sesión` : "Elige cuánto puedes entrenar y la app lo acomoda"}</div></div>${I.chev}</button></div>`;
 }
 const driveBox = () => { const d = drive(); return d.note ? `<h2 class="sec">Ajustado a tu meta</h2><div class="group"><div class="row top"><div class="main"><div class="meta" style="margin:0;color:var(--label)">${esc(d.note)}</div></div></div></div>` : ""; };
 const shortOn = () => !!(S.short && S.start && S.short.wk === weekNum() && S.short.days < ((S.profile && S.profile.days) || 6));
@@ -452,13 +618,13 @@ function shortDays(n) {   // reparte n sesiones en los días que quedan de esta 
   const k = Math.min(n, left.length); return k <= 1 ? left.slice(0, 1) : [...new Set(Array.from({ length: k }, (_, i) => left[Math.round(i * (left.length - 1) / (k - 1))]))];
 }
 function SESSIONS() {
-  const p = S.profile, wkN = S.start ? weekNum() : 1, cyc = cycleIdx(wkN), dl = deloadWeek(wkN) || autoDlOn(), drv = drive(), k = [drv.cardio, drv.heavy, p.pct, p.goal, p.days, p.level, S.weekend, p.sex, JSON.stringify(p.equip || {}), cyc, dl, JSON.stringify(health()), Object.keys(S.avoid || {}).join(","), (p.focus || []).join(","), JSON.stringify((S.adapt && S.adapt.vol) || {})].join("|");
+  const p = S.profile, wkN = S.start ? weekNum() : 1, cyc = cycleIdx(wkN), dl = deloadWeek(wkN) || autoDlOn(), drv = drive(), k = [drv.cardio, drv.heavy, p.pct, p.goal, p.days, p.level, S.weekend, p.sex, JSON.stringify(p.equip || {}), cyc, dl, JSON.stringify(health()), Object.keys(S.avoid || {}).join(","), (p.focus || []).join(","), JSON.stringify((S.adapt && S.adapt.vol) || {}), timeSet() && [timeSet(), cardioNeed(), restWalk()].join()].join("|");
   const sh = shortOn(), k2 = k + "|" + (sh ? S.short.days + "@" + (S.short.wds || []).join("") : "");
   if (_plan.k === k2) return _plan.v;
   const first = !_plan.v;
   let d = SPLITS[p.days] ? p.days : 6, wds = d === 3 ? [1, 3, 5] : d === 4 ? [1, 2, 4, 5] : d === 5 ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, S.weekend === "sab" ? 6 : 0], ids = SPLITS[d];
   if (sh) { wds = S.short.wds && S.short.wds.length ? S.short.wds : shortDays(S.short.days); d = Math.max(3, wds.length); ids = SPLITS[d === 5 ? 5 : d >= 4 ? 4 : 3].slice(0, wds.length); }
-  _plan = { k: k2, v: applyAdaptVol(balanceMuscles(ids.map((id, i) => adaptSession(D.ARCH[id], wds[i], p.goal || "recomp", effLevel(), d, p.sex, cyc, dl, drv)), effLevel(), dl)) };
+  _plan = { k: k2, v: fitWeek(applyAdaptVol(balanceMuscles(ids.map((id, i) => adaptSession(D.ARCH[id], wds[i], p.goal || "recomp", effLevel(), d, p.sex, cyc, dl, drv)), effLevel(), dl)), effLevel(), dl) };
   if (first && S.swaps && Object.keys(S.swaps).some(x => /\|\d{1,2}\|\d{1,2}$/.test(x))) setTimeout(migrateSwaps, 0);
   return _plan.v;
 }
@@ -471,7 +637,13 @@ const sessMeta = id => D.ARCH[id] || (id === "libre" ? LIBRE : null);
 /* Sesión exprés: los 2–3 primeros bloques (básicos) con 3 vueltas, sin abdomen ni cardio. ≈ 25 min */
 const expressOn = sid => !!(S.express && S.express[todayISO() + "|" + sid]);
 function expressBlocks(bl) { const nb = bl.filter(b => b.t !== "cardio" && !b.items.every(it => ABS.has(it.k))).slice(0, 3).map(b => ({ ...b, rounds: Math.min(b.rounds, 3) })); while (nb.length > 2 && estMin(nb) > 30) nb.pop(); return nb; }
-function blocksOf(s) { const bl = blocksBase(s); return s && s.id !== "libre" && expressOn(s.id) ? expressBlocks(bl) : bl; }
+function blocksOf(s) { const bl = blocksBase(s); if (!s || s.id === "libre") return bl; if (expressOn(s.id)) return expressBlocks(bl); const T = dayTime(s.id); if (!T) return bl;
+  if (!timeSet() || T <= timeSet()) return fitDay(s, bl, T);
+  SESSIONS(); const k = [s.id, T, S.mode, _plan.k, JSON.stringify(S.swaps || {}), JSON.stringify(S.custom || {})].join("|");   // más tiempo hoy: la sesión que tendrías con ese tiempo
+  if (_big.k !== k) _big = { k, v: tryWith({ time: T }, () => blocksBase(SESSIONS().find(x => x.id === s.id) || s)) };
+  return _big.v;
+}
+let _big = { k: "", v: null };
 function blocksBase(s) {
   const cu = S.custom && S.custom[s.id + "|" + S.mode];
   if (cu) return cu.map((b, i) => ({ ...b, key: s.id + "-" + S.mode + "-" + i, sid: s.id, idx: i, items: b.items.map(it => ({ ...it, w: it.w ? { ...it.w } : null, tag: effortTag(it, S.profile.level, autoDlOn()) })) }));
@@ -483,7 +655,7 @@ function blocksBase(s) {
 /* Alternativas: misma familia (mismo músculo y patrón), disponibles en tu modalidad y con tu equipo */
 /* Un cambio de ejercicio se guarda como «en esta sesión, el ejercicio X del plan → Y». Así no se mueve de bloque
    cuando el plan cambia (prioridad muscular, ajustes semanales, rotación por bloques). */
-const swapKey = (s, bi, ii) => { const it = (modeBlocks(s)[bi] || { items: [] }).items[ii]; return it ? `${s.id}|${S.mode}|${it.k}` : `${s.id}|${S.mode}|${bi}|${ii}`; };
+const swapKey = (s, bi, ii) => { const pre = `${s.id}|${S.mode}|`, cur = ((blocksOf(s)[bi] || { items: [] }).items[ii] || {}).k, it = modeBlocks(s).flatMap(b => b.items).find(x => ((S.swaps || {})[pre + x.k] || x.k) === cur); return it ? pre + it.k : Object.keys(S.swaps || {}).find(k => k.startsWith(pre) && S.swaps[k] === cur) || (cur ? pre + cur : pre + bi + "|" + ii); };
 function migrateSwaps() {
   const sw = S.swaps || {}, old = Object.keys(sw).filter(k => /\|\d{1,2}\|\d{1,2}$/.test(k)); if (!old.length) return;
   old.forEach(k => { const [sid, mode, bi, ii] = k.split("|"), s = SESSIONS().find(x => x.id === sid), it = s && s[mode] && s[mode][+bi] && s[mode][+bi].items[+ii]; if (it && it.k !== sw[k]) sw[`${sid}|${mode}|${it.k}`] = sw[k]; delete sw[k]; });
@@ -538,16 +710,16 @@ function safetyNotes() {
 }
 const safetyBox = () => { const n = safetyNotes(); return n.length ? `<h2 class="sec">Cuidamos tu salud</h2><div class="group">${n.map(t => `<div class="row top"><div class="main"><div class="meta" style="margin:0;color:var(--label)">${esc(t)}</div></div></div>`).join("")}</div>` : ""; };
 function planCalc() {
-  const p = S.profile, kg = r5(currentKg() * 2) / 2 || currentKg(), g0 = p.goal || "recomp", sf = safety(kg), g = sf.preg && g0 === "muscle" ? "recomp" : g0, notes = [];
+  const p = S.profile, kg = r5(currentKg() * 2) / 2 || currentKg(), g0 = p.goal || "recomp", sf = safety(kg), g = (sf.preg || S.maint) && g0 === "muscle" ? "recomp" : g0, notes = [];
   const bmr = 10 * kg + 6.25 * p.h - 5 * p.age + (p.sex === "f" ? -161 : 5), st = avgSteps();
   /* Factor de actividad: depende de cuántos días entrenas y de los pasos que registras (no un 1.55 fijo para todos) */
   const af = ({ 3: 1.45, 4: 1.5, 5: 1.55, 6: 1.6 }[p.days] || 1.55) + (st === null ? 0 : st < 5000 ? -0.05 : st >= 12000 ? 0.1 : st >= 9000 ? 0.05 : 0), maint = bmr * af;
   const bfe = bodyFat(), bfDeu = 1.2 * sf.bmi + 0.23 * p.age - 10.8 * (p.sex === "f" ? 0 : 1) - 5.4;   // Deurenberg 1991 si no hay medida de cuello
   const bf = clamp(bfe != null ? bfe : bfDeu, 6, 50), ffm = kg * (1 - bf / 100), lv = p.level || "medio", wc = lastWaist(), wh = wc ? wc / p.h : null;
-  let pct = (p.pct ?? p.def ?? C.goals[g].pace) / 100;
+  let pct = (p.pct ?? p.def ?? C.goals[g].pace) / 100; const hold = !!S.maint;
   /* El ritmo se limita según tu composición y tu nivel: más grasa permite bajar más rápido, y con más experiencia conviene subir más despacio */
   if (g === "muscle") { const cap = { nuevo: .15, medio: .12, alto: .08 }[lv] ?? .12; if (pct > cap) { pct = cap; notes.push(`Tu superávit se limitó a ${Math.round(cap * 100)} %: con tu nivel, comer más no suma más músculo y sí más grasa.`); } }
-  else if (sf.preg || sf.minor || sf.under) pct = 0;
+  else if (hold || sf.preg || sf.minor || sf.under) pct = 0;
   else {
     const cap0 = g === "recomp" ? .15 : wh !== null ? (wh < .45 ? .10 : wh < .5 ? .15 : .20) : (sf.bmi < 23 ? .10 : sf.bmi < 27 ? .15 : .20), cap = sf.low ? Math.min(cap0, .08) : cap0;
     if (pct > cap) { pct = cap; notes.push(`Tu déficit se limitó a ${Math.round(cap * 100)} %: con tu composición, bajar más rápido costaría músculo.`); }
@@ -559,6 +731,7 @@ function planCalc() {
   if (st !== null) notes.push(`Tu gasto se calcula con ${p.days || 6} días de pesas y tus ${num(Math.round(st / 100) * 100)} pasos diarios promedio.`);
   let tKcal, rKcal, floorHit = false;
   if (g === "muscle") { tKcal = r50(maint * (1 + pct)) + adj; rKcal = r50(tKcal * 0.92); }
+  else if (hold && !sf.preg && !sf.minor && !sf.under) { tKcal = r50(maint * 1.02) + adj; rKcal = r50(maint * 0.96) + adj; notes.push("Estás en mantenimiento: comes lo que gastas para conservar tu peso y tu músculo."); }
   else if (pct === 0) { tKcal = r50(maint * 1.05) + adj; rKcal = r50(maint) + adj; if (sf.preg) notes.push("En el 2.º y 3.er trimestre se suelen sumar unas 340 y 450 kcal al día; ajústalo con tu médico."); }
   else if (brk) { tKcal = r50(maint) + Math.max(0, adj); rKcal = r50(maint * 0.93) + Math.max(0, adj); notes.push(dbk ? "Pausa de dieta: 7 días en mantenimiento. No acelera la pérdida de grasa, pero baja el hambre y mejora el entreno (Peos 2021); después retomas el déficit." : "Estás en descarga: comes en mantenimiento para recuperarte y volver con más fuerza. Después retomas el déficit."); }
   else { const raw = maint * (1 - pct) + 45 + adj; floorHit = raw < floorT; tKcal = Math.max(r50(raw), floorT); rKcal = Math.max(r50(tKcal - tKcal * 0.14), floorR); }
@@ -682,7 +855,7 @@ function segMove(btn) { const seg = btn.closest(".seg"); [...seg.children].forEa
 const MODES = [["gym", "Gimnasio"], ["db", "Mancuernas"], ["home", "Sin equipo"]];
 const modeSeg = () => segHtml(MODES, S.mode, "mode", "Dónde entrenas");
 const typeLabel = t => ({ uni: "Uniserie", bi: "Biserie", tri: "Triserie", cardio: "Cardio" }[t]);
-const cardioMin = b => b.min + (phaseOf(weekNum()).cardioAdd || 0);
+const cardioMin = b => b.min + (timeSet() ? 0 : phaseOf(weekNum()).cardioAdd || 0);
 const cardioKinds = () => { const ks = S.mode === "gym" ? C.cardioKinds.gym : C.cardioKinds.home; if (!S.profile) return ks; const impact = safety(currentKg()).severe || health().inj.includes("rodilla") || health().inj.includes("espalda") || health().cond.includes("embarazo"); const f = ks.filter(k => !(impact && k.id === "run")); return f.length ? f : ks; };
 const cardioKind = () => { const ks = cardioKinds(); return ks.find(k => k.id === S.cardioKind) || ks[0]; };
 const letters = "ABC";
@@ -785,7 +958,7 @@ function render(o) {
     case "cambiar": html = vSwap(r[1], +r[2], +r[3]); break;
     case "comida": html = r[1] === "dieta" ? vDiet() : r[1] === "guias" ? vFoodGuides() : r[1] === "guia" ? vFoodGuide(r[2]) : r[1] === "menu" ? vMenu() : r[1] === "compras" ? vShop() : r[1] === "snacks" ? vSnacks() : r[1] === "reglas" ? vFoodRules() : r[1] === "porque" ? vWhy("diet") : r[1] === "slot" ? vSlot(r[2]) : vFood(); break;
     case "progreso": html = r[1] === "logros" ? vBadges() : r[1] === "tiempo" ? Clock.vTime() : r[1] === "resumen" ? vRecap() : r[1] === "sesion" ? vPast(r[2], r[3]) : r[1] === "meta" ? vWeightGoal() : r[1] === "musculos" ? vMuscles() : r[1] === "habitos" ? vHabits() : r[1] === "calorias" ? vAdjust() : r[1] === "compartir" ? vShare() : r[1] === "medidas" ? vBodyMeasures() : r[1] === "fotos" ? vPhotos() : r[1] === "historial" ? vHistory() : r[1] === "datos" ? vData() : r[1] === "revision" ? vReview() : r[1] === "peso" ? vLogWeight() : r[1] === "fuerza" ? vStrength() : r[1] === "guia" ? vMeasureGuide() : vProgress(); break;
-    case "plan": html = r[1] === "horarios" ? vSched() : r[1] === "cuenta" ? Acct.view("cuenta") : r[1] === "notificaciones" ? Acct.view("notif") : r[1] === "admin" ? Acct.view("admin") : r[1] === "ayuda" ? vHelp() : r[1] === "privacidad" ? vPrivacy() : r[1] === "ajustes" ? vSettings() : r[1] === "salud" ? vHealth() : r[1] === "avisos" ? vRemind() : vHub(); break;
+    case "plan": html = r[1] === "horarios" ? vSched() : r[1] === "tiempo" ? vYourTime() : r[1] === "cuenta" ? Acct.view("cuenta") : r[1] === "notificaciones" ? Acct.view("notif") : r[1] === "admin" ? Acct.view("admin") : r[1] === "ayuda" ? vHelp() : r[1] === "privacidad" ? vPrivacy() : r[1] === "ajustes" ? vSettings() : r[1] === "salud" ? vHealth() : r[1] === "avisos" ? vRemind() : vHub(); break;
     default: html = vToday();
   }
   const back = r.length < lastDepth, tabNow = TABOF[r[0]] || "hoy", swap = !keep && !back && r.length === 1 && lastDepth === 1 && lastTab && lastTab !== tabNow; lastDepth = r.length;
@@ -830,7 +1003,7 @@ function readProfile(ids) {
   if (!(kg >= 30 && kg <= 250)) return `Escribe tu peso en ${wU()}`;
   return { name: cleanName(g("name") || ""), sex, age, h, kg, level: g("lv"), goal: g("goal"), pct: +g("pct"), days: +g("days"), diet: g("diet"), meals: +g("meals") || 5, adj: S.profile?.adj || 0, equip: S.profile?.equip };
 }
-const ONB = () => ({ step: 0, d: { name: "", goal: null, health: { inj: [], cond: [], alg: [] }, waist: "", sex: null, age: "", h: "", kg: "", level: null, days: null, mode: "gym", bench: "si", dbMax: 20, bar: "no", pull: "no", dips: "no", diet: "omni", meals: 5, train: "18:00", pct: null, weekend: "sab", date: todayISO() } });
+const ONB = () => ({ step: 0, d: { name: "", goal: null, health: { inj: [], cond: [], alg: [] }, waist: "", sex: null, age: "", h: "", kg: "", level: null, days: null, time: "", walk: "", mode: "gym", bench: "si", dbMax: 20, bar: "no", pull: "no", dips: "no", diet: "omni", meals: 5, train: "18:00", pct: null, weekend: "sab", date: todayISO() } });
 let onb = ONB();
 const ONB_STEPS = 6;
 function radioRows(name, options, cur) {
@@ -846,7 +1019,7 @@ function onbValid(step, d) {
   if (step === 2) { if (!d.level) return "Elige tu experiencia"; if (!d.days) return "Elige cuántos días puedes entrenar"; }
   return "";
 }
-function withDraft(fn) { const prev = S.profile, pw = S.weights, pwe = S.weekend, pm = S.mode; const d = onb.d; S.profile = { name: cleanName(d.name), health: cleanHealth(d.health), sex: d.sex, age: +d.age, h: Math.round(fromL(+d.h)), kg: Math.round(fromW(parseFloat(d.kg)) * 10) / 10, level: d.level, goal: d.goal, pct: d.pct ?? C.goals[d.goal].pace, days: +d.days, diet: d.diet, meals: +d.meals || 5, adj: 0, equip: { bench: d.bench !== "no", bar: d.bar === "si", dbMax: +d.dbMax, pull: d.pull === "si", dips: d.dips === "si" } }; S.weights = {}; S.weekend = d.weekend; S.mode = d.mode; _plan = { k: "", v: null }; try { return fn(); } finally { S.profile = prev; S.weights = pw; S.weekend = pwe; S.mode = pm; _plan = { k: "", v: null }; } }
+function withDraft(fn) { const gk = S.goalKg, gm = S.maint, gd = S.goalDate, ga = S.adapt; S.goalKg = null; S.maint = false; S.goalDate = null; S.adapt = { vol: {}, log: [] }; const prev = S.profile, pw = S.weights, pwe = S.weekend, pm = S.mode; const d = onb.d; S.profile = { name: cleanName(d.name), health: cleanHealth(d.health), sex: d.sex, age: +d.age, h: Math.round(fromL(+d.h)), kg: Math.round(fromW(parseFloat(d.kg)) * 10) / 10, level: d.level, goal: d.goal, pct: d.pct ?? C.goals[d.goal].pace, days: +d.days, time: TIMES.includes(+d.time) ? +d.time : null, walk: d.walk !== "" && WALKS.includes(+d.walk) ? +d.walk : null, diet: d.diet, meals: +d.meals || 5, adj: 0, equip: { bench: d.bench !== "no", bar: d.bar === "si", dbMax: +d.dbMax, pull: d.pull === "si", dips: d.dips === "si" } }; S.weights = {}; S.weekend = d.weekend; S.mode = d.mode; _plan = { k: "", v: null }; try { return fn(); } finally { S.goalKg = gk; S.maint = gm; S.goalDate = gd; S.adapt = ga; S.profile = prev; S.weights = pw; S.weekend = pwe; S.mode = pm; _plan = { k: "", v: null }; } }
 function vSetup() {
   const { step, d } = onb;
   const heads = ["¿Qué quieres lograr?", "Sobre ti", "Tu entrenamiento", "Tu salud", "Tu comida y tu ritmo", "Tu plan"];
@@ -864,6 +1037,7 @@ function vSetup() {
     ${onb.redo ? "" : `<div class="group" style="margin-top:14px"><button class="row top" data-onb="quick"><div class="main"><div class="title">Empezar con lo recomendado</div><div class="meta">Nivel intermedio, 4 días y gimnasio. Lo cambias después en Ajustes.</div></div>${I.chev}</button></div>`}`;
   if (step === 2) body = `<h2 class="sec">Tu experiencia con pesas</h2>${radioRows("level", Object.entries(C.levels).map(([k, v]) => [k, v.name, v.sub]), d.level)}
     <h2 class="sec">Días de pesas por semana</h2>${radioRows("days", C.daysOptions, d.days)}
+    <h2 class="sec">Tu tiempo (opcional)</h2><div class="group">${timeFields("ob", d.time, d.walk)}</div><p class="note">Con calentamiento y cardio incluidos. De ahí salen tus ejercicios, tu cardio y la fecha en la que puedes llegar a tu meta.</p>
     <h2 class="sec">¿Dónde entrenas?</h2>${radioRows("mode", [["gym", "Gimnasio", "Máquinas, poleas, barras y mancuernas"], ["db", "En casa con mancuernas", "Tus mancuernas, con o sin banca"], ["home", "En casa, sin equipo", "Solo tu cuerpo, una mesa o silla y una mochila"]], d.mode)}
     ${d.mode === "db" ? `<h2 class="sec">Tus mancuernas pesan hasta…</h2>${radioRows("dbMax", [10, 20, 30, 40].map(v => [v, dbLabel(v)]), d.dbMax)}<h2 class="sec">¿Tienes banca?</h2>${segRow("bench", [["si", "Sí"], ["no", "No"]], d.bench)}` : ""}
     ${d.mode === "gym" ? `<h2 class="sec">Peso corporal</h2><div class="group"><div class="field"><label>¿Puedes hacer 5 o más dominadas?</label>${segRow("pull", [["si", "Sí"], ["no", "No"]], d.pull)}</div><div class="field"><label>¿Y 5 o más fondos en paralelas?</label>${segRow("dips", [["si", "Sí"], ["no", "No"]], d.dips)}</div></div><p class="note">Si puedes, entran en tu plan en lugar del jalón al pecho y la extensión de tríceps en polea. Si no, quedan como alternativas.</p>` : ""}
@@ -885,9 +1059,9 @@ function vSetup() {
       <div class="row top"><div class="main"><div class="title">Proteína, carbohidratos y grasas</div><div class="meta">${c.train.p} g, ${c.train.c} g, ${c.train.g} g en día de entreno</div></div></div>
       <div class="row top"><div class="main"><div class="title">Tu semana</div><div class="meta">${ss.map(x => `${x.day} ${x.name}`).join(", ")}</div></div></div>
       <div class="row top"><div class="main"><div class="title">Equipo</div><div class="meta">${d.mode === "gym" ? `Gimnasio completo${d.pull === "si" ? ", con dominadas" : ""}${d.dips === "si" ? ", con fondos" : ""}` : d.mode === "db" ? `Mancuernas hasta ${fw(d.dbMax, 0)} ${wU()}, banca: ${d.bench === "no" ? "no" : "sí"}, barra de dominadas: ${d.bar === "si" ? "sí" : "no"}` : `Sin equipo, barra de dominadas: ${d.bar === "si" ? "sí" : "no"}`}</div></div></div>
-      <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${d.goal === "muscle" ? "Poco: solo para tu salud y recuperación" : d.mode === "gym" ? "Zona 2 en caminadora o elíptica al final de las pesas" : "Zona 2: caminata rápida, trote suave o bici al final de las pesas"}</div></div></div>
+      <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${timeSet() ? cardioText() : d.goal === "muscle" ? "Poco: solo para tu salud y recuperación" : d.mode === "gym" ? "Zona 2 en caminadora o elíptica al final de las pesas" : "Zona 2: caminata rápida, trote suave o bici al final de las pesas"}</div></div></div>
       <div class="row top"><div class="main"><div class="title">Meta de peso sugerida</div><div class="meta">${(() => { const x = suggestGoalKg(S.profile, S.profile.kg, fromL(parseFloat(d.waist)) || null); return `${fwt(x.goal, 1)}, rango saludable para tu estatura ${fw(x.lo, 0)}–${fw(x.hi, 0)} ${wU()}`; })()}</div></div></div>
-      <div class="row top"><div class="main"><div class="title">Ritmo esperado</div><div class="meta">${d.goal === "muscle" ? "Subir" : "Bajar"} ≈ ${c.rate} por semana</div></div></div>
+      <div class="row top"><div class="main"><div class="title">Ritmo esperado</div><div class="meta">${d.goal === "muscle" ? "Subir" : "Bajar"} ≈ ${c.rate} por semana${timeSet() && (goalEta(true) || {}).weeks ? `. Con tu tiempo, llegas hacia el ${shortDate(goalEta(true).date)}` : ""}</div></div></div>
     </div>${c.floorHit ? `<p class="note"><strong>Aviso:</strong> tu meta quedaría por debajo de un mínimo razonable, así que se subió. Con un peso bajo conviene un ritmo suave.</p>` : ""}
     <p class="note">Son estimaciones; no sustituyen a un médico o nutriólogo.</p>`; });
   const last = step === ONB_STEPS - 1;
@@ -918,7 +1092,7 @@ function blockLine(n) {
   return `<div class="line90" role="img" aria-label="Bloque ${b + 1}, semana ${now} de 4"><span class="done" style="--p:${(d / 28 * 100).toFixed(2)}%;width:var(--p)"></span>${dots}</div><div class="line90-k" aria-hidden="true"><span>Bloque ${b + 1}</span><span>Revisión de bloque</span></div>`;
 }
 function actaHoy(iso, ses) {
-  if (!ses) return `<h2 class="sec acta-h"><span>Descanso activo</span></h2><div class="group"><div class="row top"><div class="main"><div class="meta">Camina ${restWalk()} minutos a paso ligero y estira. Hoy no hay pesas.</div></div></div></div>`;
+  if (!ses) return `<h2 class="sec acta-h"><span>Descanso activo</span></h2><div class="group"><div class="row top"><div class="main"><div class="meta">Camina ${restWalk()} minutos a paso ligero y estira. Hoy no hay pesas.${cardioDay(iso) ? ` Llevas ${cardioDay(iso)} min registrados.` : ""}</div></div></div><button class="row" data-act="logcardio"><div class="main"><div class="title">Registrar caminata o cardio</div></div>${I.chev}</button></div>`;
   const pr = sessionProgress(ses), done = sessionDoneOn(iso, ses.id), bl = blocksOf(ses), first = bl.findIndex(b => blockProgress(b, iso) < b.rounds);
   const rows = bl.map((b, bi) => {
     const p = blockProgress(b, iso), cd = b.t === "cardio", n = cd ? 1 : b.rounds, full = p >= n;
@@ -939,7 +1113,7 @@ function vToday() {
     ${storageWarn()}
     ${weekStrip(iso)}
     ${stats3()}
-    ${calCard()}
+    ${goalReached() && !(S.calAt && diffDays(iso, S.calAt) < 7) ? maintCard() : calCard()}
     ${actaHoy(iso, ses)}
     ${nowCard(iso)}
     ${sugBox(iso)}
@@ -961,7 +1135,7 @@ function vToday() {
 const backupDue = () => dayNum() >= 7 && (Object.keys(S.weights).length >= 3 || totalSessions() >= 3) && (!S.lastExport || diffDays(todayISO(), S.lastExport) >= 14);
 const waterGoal = iso => clamp(Math.round((35 * currentKg() + (isTrainDay(iso) ? 500 : 0)) / 100) * 100, 2000, 4000);
 const stepsGoal = ph => safety(currentKg()).senior ? Math.min(ph.steps, 7000) : ph.steps;
-const restWalk = () => { const sf = safety(currentKg()), g = S.profile.goal || "recomp"; let m = (g === "muscle" ? 30 : g === "fat" ? 45 : 40) + drive().cardio; if (sf.senior || sf.severe || cons()) m = Math.min(m, 40); return Math.min(75, Math.round(m / 5) * 5); };
+const restWalk = () => { const wk = S.profile.walk; if (WALKS.includes(wk)) return wk; const sf = safety(currentKg()), g = S.profile.goal || "recomp"; let m = (g === "muscle" ? 30 : g === "fat" ? 45 : 40) + drive().cardio; if (sf.senior || sf.severe || cons()) m = Math.min(m, 40); return Math.min(75, Math.round(m / 5) * 5); };
 const slotName = (m, iso) => mealLabel(m, !isTrainDay(iso));
 /* "Ahora" sigue los horarios de la persona: su hora de entrenar, la de pesarse y las de sus comidas */
 function recoveryFlag(iso) {
@@ -1067,7 +1241,7 @@ function observedTdee(days = 21) {
   if (v.length < 10) return null; const intake = v.reduce((a, b) => a + b, 0) / v.length;
   return r50(intake - tr.perWeek * 7700 / 7);   // balance de energía: lo que comes menos lo que guardas o pierdes (≈7,700 kcal por kg)
 }
-const RATE = { fat: [-1.0, -0.25, -0.55], recomp: [-0.5, 0.25, -0.15], muscle: [0.1, 0.7, 0.35] };   // % del peso por semana: mínimo, máximo, objetivo
+const RATE = { hold: [-0.25, 0.25, 0], fat: [-1.0, -0.25, -0.55], recomp: [-0.5, 0.25, -0.15], muscle: [0.1, 0.7, 0.35] };   // % del peso por semana: mínimo, máximo, objetivo
 function calSuggestion() {
   if (!S.start || dayNum() < 14) return null; const t = todayISO();
   if (S.calAt && diffDays(t, S.calAt) < 14) return null;
@@ -1075,15 +1249,15 @@ function calSuggestion() {
   { const sf = safety(currentKg()); if (sf.preg || sf.minor || sf.under) return null; }
   const tr = weightTrend(); if (!tr) return null;
   if (adherence(14) < 0.7) return null;   // sin cumplir el plan, el problema no son las calorías
-  const kg = currentKg(), g = S.profile.goal || "recomp", R = RATE[g] || RATE.recomp, obs = tr.perWeek / kg * 100;
+  const kg = currentKg(), g = S.maint ? "hold" : S.profile.goal || "recomp", R = RATE[g] || RATE.recomp, obs = tr.perWeek / kg * 100;
   if (obs >= R[0] && obs <= R[1]) return null;
   if (g === "recomp" && Math.abs(obs) < 0.25) { const ws = Object.entries(S.waists).sort((a, b) => a[0] < b[0] ? -1 : 1); if ((ws.length >= 2 && ws[ws.length - 1][1] < ws[ws.length - 2][1]) || strengthUp()) return null; }   // recomposición funcionando
   let d = r50((R[2] - obs) / 100 * kg * 7700 / 7); d = clamp(d, -300, 300); if (Math.abs(d) < 100) d = d < 0 ? -100 : 100;
   const adj = S.profile.adj || 0; d = clamp(d, -450 - adj, 450 - adj); if (Math.abs(d) < 50) return null;
   const tdee = observedTdee(), dir = Math.abs(obs) < 0.05 ? "tu peso está estable" : `${obs < 0 ? "bajas" : "subes"} ${fmt(Math.abs(obs), 2)} % por semana`, lo = Math.min(Math.abs(R[0]), Math.abs(R[1])), hi = Math.max(Math.abs(R[0]), Math.abs(R[1]));
-  return { d, why: `En 3 semanas ${dir}; tu meta es ${g === "muscle" ? "subir" : "bajar"} ${fmt(lo, 2)}–${fmt(hi, 2)} % por semana${tdee ? `. Con lo que registras comer, tu gasto real ronda ${num(tdee)} kcal` : ""}` };
+  return { d, why: `En 3 semanas ${dir}; ${g === "hold" ? "tu meta es mantenerte" : `tu meta es ${g === "muscle" ? "subir" : "bajar"} ${fmt(lo, 2)}–${fmt(hi, 2)} % por semana`}${tdee ? `. Con lo que registras comer, tu gasto real ronda ${num(tdee)} kcal` : ""}` };
 }
-const calCard = () => { const c = calSuggestion(); return c ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Ajuste de calorías</div><div class="meta">${esc(c.why)}. ${c.d > 0 ? "Sube" : "Baja"} ${Math.abs(c.d)} kcal al día.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="calapply" data-d="${c.d}">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : ""; };
+const calCard = () => { const c = calSuggestion(), st = c && c.d < 0 && cardioStep(); return st ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Sube tu cardio antes que bajar la comida</div><div class="meta">${esc(c.why)}. ${esc(st.t)}. ${esc(st.d)}</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="cardioapply">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : c ? `<div class="group" style="margin-top:14px"><div class="row top"><div class="main"><div class="title">Ajuste de calorías</div><div class="meta">${esc(c.why)}. ${c.d > 0 ? "Sube" : "Baja"} ${Math.abs(c.d)} kcal al día.</div></div></div><div class="btn-wrap" style="display:flex;gap:8px"><button class="btn" data-act="calapply" data-d="${c.d}">Aplicar</button><button class="btn secondary" data-act="calsnooze">Ahora no</button></div></div>` : ""; };
 function stats3() {
   const st = streak(), n = SESSIONS().filter(s => sessionDoneThisWeek(s.id)).length, tot = SESSIONS().length, d = weekDelta(), g = streakAt(todayISO()).grace;
   const racha = st === 0 ? "Hoy puedes empezar tu racha." : `Llevas ${st} ${st === 1 ? "día" : "días"} de racha${g ? ", con un día de gracia" : ""}.`;
@@ -1195,7 +1369,8 @@ function vSession(id) {
     return `<a class="blk" href="#/bloque/${id}/${bi}" aria-label="Bloque ${bi + 1}: ${typeLabel(b.t)}"><div class="blk-head"><span class="chip ${b.t}">${bi + 1}, ${typeLabel(b.t)}</span><span class="info">${cd ? cardioMin(b) + " min, zona 2" : b.rounds + " vueltas, " + fmtRest(b.rest)}</span><span class="prog ${p === b.rounds ? "done" : ""}">${p === b.rounds ? "Hecho" : cd ? "" : p + "/" + b.rounds}${Clock.split(id, bi) ? `<small class="ck-split">${Clock.split(id, bi)}</small>` : ""}</span></div>
       ${cd ? `<div class="row"><img class="thumb" loading="lazy" decoding="async" alt="" src="gifs/${cardioKind().gif}.gif" width="56" height="56"><div class="main"><div class="title">${esc(S.mode !== "gym" ? "Caminata rápida, trote suave o bici" : "Caminadora o elíptica")}</div><div class="meta">${esc(b.note || "Ritmo en el que puedes hablar frases cortas")}</div></div></div>` : b.items.map((it, ii) => { const ex = D.EX[it.k], sg = suggest(it); return `<div class="row">${b.items.length > 1 ? `<span class="letter">${letters[ii]}</span>` : ""}<img class="thumb" loading="lazy" decoding="async" alt="" src="gifs/${ex.id}.gif" width="56" height="56"><div class="main"><div class="title">${esc(ex.name)}</div><div class="meta">${esc(repsLabel(it.reps))}, ${esc(sg.text)}</div></div></div>`; }).join("")}</a>`;
   }).join("")}
-  <div class="group"><button class="row" data-act="express" data-id="${id}"><div class="main"><div class="title">${expressOn(id) ? "Volver a la sesión completa" : "Versión exprés, unos 25 min"}</div><div class="meta">${expressOn(id) ? "Hoy haces solo los básicos con 3 vueltas" : "Para días sin tiempo: solo los básicos, 3 vueltas. Cuenta como sesión hecha."}</div></div>${I.chev}</button>
+  <div class="group"><button class="row" data-act="daytime" data-id="${id}"><div class="main"><div class="title">Tiempo de hoy</div><div class="meta">${dayTime(id) ? `Ajustada a ${dayTime(id)} min, solo por hoy` : "¿Hoy tienes más o menos tiempo? La sesión se acomoda"}</div></div>${I.chev}</button>
+  <button class="row" data-act="express" data-id="${id}"><div class="main"><div class="title">${expressOn(id) ? "Volver a la sesión completa" : "Versión exprés, unos 25 min"}</div><div class="meta">${expressOn(id) ? "Hoy haces solo los básicos con 3 vueltas" : "Para días sin tiempo: solo los básicos, 3 vueltas. Cuenta como sesión hecha."}</div></div>${I.chev}</button>
   <button class="row" data-go="#/editar/${id}"><div class="main"><div class="title">Editar sesión</div><div class="meta">${S.custom && S.custom[id + "|" + S.mode] ? "Personalizada: " : ""}Agrega, quita o reordena ejercicios</div></div>${I.chev}</button></div>
   <div class="group"><div class="field"><label for="sn">Notas de hoy</label><textarea id="sn" data-sid="${id}" rows="2" maxlength="500" placeholder="Cómo te sentiste, ajustes de máquinas…">${esc(S.notes[todayISO() + "|" + id] || "")}</textarea></div></div>
   ${coolRow(s)}
@@ -1307,6 +1482,16 @@ function vBlock(id, bi) {
   ${cta(next ? `<button class="btn ${p === b.rounds ? "" : "quiet"}" data-go="#/bloque/${id}/${bi + 1}">Siguiente bloque</button>` : `<button class="btn ${p === b.rounds ? "" : "quiet"}" data-go="#/entreno/${id}">Terminar y ver resumen</button>`)}`;
 }
 
+const cardioInputs = (ids, r, min) => `<div class="field"><label for="${ids}-min">Minutos</label><input id="${ids}-min" type="number" inputmode="numeric" min="1" max="300" placeholder="Ej. 30" value="${min}"></div>
+    <div class="field"><label for="${ids}-km">Distancia (km, opcional)</label><input id="${ids}-km" type="number" inputmode="decimal" step="0.1" min="0" placeholder="Ej. 3.5" value="${r && r.km ? r.km : ""}"></div>
+    <div class="field"><label for="${ids}-kcal">Calorías de la máquina (opcional)</label><input id="${ids}-kcal" type="number" inputmode="numeric" min="0" placeholder="Ej. 200" value="${r && r.kcal ? r.kcal : ""}"></div>`;
+function readCardio(ids) {
+  const n = k => parseFloat($(`#${ids}-${k}`)?.value), min = Math.round(n("min")), km = n("km"), kcal = Math.round(n("kcal"));
+  if (!(min >= 1 && min <= 300)) return "Escribe los minutos (1 a 300)";
+  if (km > 0 && km / min * 60 > 30) return "Revisa la distancia: es demasiada para ese tiempo";
+  if (kcal > 0 && kcal / min > 25) return "Revisa las calorías: son demasiadas para ese tiempo";
+  return { min, ...(km >= 0.1 ? { km: Math.round(km * 100) / 100 } : {}), ...(kcal >= 5 ? { kcal } : {}) };
+}
 function vCardio(s, b, bi) {
   const iso = todayISO(), k = cardioKind(), mins = cardioMin(b), rec = cardioRec(b, iso), done = !!rec?.done, ph = phaseOf(weekNum());
   const mix = b.kind === "mix" && weekNum() >= 5;
@@ -1315,15 +1500,16 @@ function vCardio(s, b, bi) {
   ${segHtml(cardioKinds().map(x => [x.id, x.name]), k.id, "ckind", "Tipo de cardio")}
   <div class="gif-wrap" style="margin-top:12px"><img src="gifs/${k.gif}.gif" alt="Demostración de ${esc(k.name)}" width="320" height="213"></div>
   <div class="group" style="margin-top:14px">
-    <div class="row top"><div class="main"><div class="title">${esc(k.name)}</div><div class="meta">${esc(k.how)}</div></div></div>
+    <div class="row top"><div class="main"><div class="title">${esc(k.name)}</div><div class="meta">${esc(cardioHow(k).how)}</div></div></div>
     <div class="row top"><div class="main"><div class="title">Ritmo</div><div class="meta">Puedes hablar frases cortas pero no cantar (6–7 de 10). Unos 115–135 latidos por minuto, orientativo.</div></div></div>
     <div class="row top"><div class="main"><div class="title">Calentamiento</div><div class="meta">Los primeros 3–5 minutos, más suave.</div></div></div>
     ${mix ? `<div class="row top"><div class="main"><div class="title">Opcional: intervalos</div><div class="meta">5 min suave, 8 rondas de 30 s fuerte (8 de 10) + 90 s suave, 5 min suave. Si tus piernas no se recuperan, vuelve a zona 2.</div></div></div>` : ""}
     ${b.note ? `<div class="row top"><div class="main"><div class="meta">${esc(b.note)}</div></div></div>` : ""}
   </div>
-  <div class="group"><div class="field"><label for="c-km">Distancia (km, opcional)</label><input id="c-km" type="number" inputmode="decimal" step="0.1" min="0" placeholder="Ej. 3.5" value="${rec && rec.km ? rec.km : ""}"></div></div>
+  <h2 class="sec">Lo que hiciste</h2><div class="group">${cardioInputs("c", rec, done ? rec.min : mins)}${done ? `<div class="row top"><div class="main"><div class="title">Unas ${num(Math.round(recKcal(rec)))} kcal por encima del reposo</div><div class="meta">${rec.kcal ? "La máquina también cuenta lo que gastarías sin moverte; aquí ya está descontado." : "Estimado con tu peso, los minutos y el tipo de cardio."}</div></div></div>` : ""}</div>
   <div class="btn-wrap"><button class="btn quiet" data-ctimer="${mins * 60}">Iniciar temporizador de ${mins} min</button></div>
-  ${cta(`<button class="btn ${done ? "secondary" : ""}" data-cdone="${b.key}|${mins}|${s.id}|${bi}">${done ? "Cardio completado" : "Marcar cardio hecho"}</button>`)}`;
+  ${done ? `<div class="btn-wrap"><button class="btn quiet" data-cdone="${b.key}|off|${s.id}|${bi}">Desmarcar</button></div>` : ""}
+  ${cta(`<button class="btn ${done ? "secondary" : ""}" data-cdone="${b.key}|on|${s.id}|${bi}">${done ? "Guardar cambios" : "Marcar cardio hecho"}</button>`)}`;
 }
 function vWhy(kind) {
   const list = C.why[kind].filter(x => !x.only || x.only.includes(S.profile.goal || "recomp")), used = [];
@@ -1819,6 +2005,8 @@ function routineAdvice(a) {
 function applyAdapt(it) {
   const a = it.act || {}; S.adapt = S.adapt || { vol: {}, log: [] };
   if (a.vol) Object.entries(a.vol).forEach(([g, n]) => { const v = clamp((S.adapt.vol[g] || 0) + n, -6, 6); if (v) S.adapt.vol[g] = v; else delete S.adapt.vol[g]; });
+  if (a.cardio) S.adapt.cardio = clamp((S.adapt.cardio || 0) + a.cardio, 0, 150);
+  if (WALKS.includes(a.walk)) S.profile.walk = a.walk;
   if (a.dl) S.autoDl = addDays(todayISO(), a.dl - 1);
   if (a.swap) { S.swaps = S.swaps || {}; S.swaps[a.swap[0]] = a.swap[1]; }
   if (a.days && [3, 4, 5, 6].includes(a.days)) S.profile.days = a.days;
@@ -1838,7 +2026,7 @@ function autoReview() {
   return { adh: days.filter(fullDay).length, ses: days.reduce((a, d) => a + sessKeys(S.checks[d]).length, 0), slp: days.filter(d => (S.checks[d] || {}).sleep).length, str: strengthUp() };
 }
 function reviewAdvice(a) {
-  const g = S.profile.goal || "recomp", now = avgWeight(todayISO()), prev = avgWeight(addDays(todayISO(), -7)), prev2 = avgWeight(addDays(todayISO(), -14));
+  const g = S.maint ? "hold" : S.profile.goal || "recomp", now = avgWeight(todayISO()), prev = avgWeight(addDays(todayISO(), -7)), prev2 = avgWeight(addDays(todayISO(), -14));
   const ws = Object.entries(S.waists).sort((x, y) => x[0] < y[0] ? -1 : 1), waistDown = ws.length >= 2 && ws[ws.length - 1][1] < ws[ws.length - 2][1], waistUp = ws.length >= 2 && ws[ws.length - 1][1] > ws[ws.length - 2][1];
   const out = [], flags = {}; let delta = 0;
   { const sf = safety(currentKg()); if (sf.preg || sf.minor || sf.under) return { paras: ["Por tu situación (embarazo, menor de 18 años o peso bajo) el plan mantiene tu peso: las calorías no se ajustan desde aquí. Cualquier cambio, con tu médico."], delta: 0, flags }; }
@@ -1846,7 +2034,10 @@ function reviewAdvice(a) {
   const d = (now - prev) / now * 100, d2 = prev2 ? (prev - prev2) / prev * 100 : null, ok = a.adh / 7 >= 0.85, last = S.reviews[weekNum() - 1] || {};
   const pc = x => fmt(Math.abs(x), 2) + " %";
   if (a.slp <= 3 || a.eng <= 2 || a.hun >= 5) out.push("Señales de fatiga: prioriza dormir 7–8 h y, si dura más de una semana, haz una semana de descarga" + (g === "muscle" ? "." : " o sube 150 kcal."));
-  if (g === "fat") {
+  if (g === "hold") {
+    const two = d2 !== null && Math.sign(d) === Math.sign(d2) && Math.abs(d) >= 0.3 && Math.abs(d2) >= 0.3;
+    if (two && ok) { delta = d > 0 ? -150 : 150; out.push(`${d > 0 ? "Subiste" : "Bajaste"} dos semanas seguidas. Para mantenerte, <strong>${d > 0 ? "baja" : "sube"} 150 kcal</strong>.`); } else out.push("Tu peso se mantiene. <strong>No cambies nada.</strong>");
+  } else if (g === "fat") {
     if (d <= -1) { out.push(`Bajaste ${pc(d)} del peso: es muy rápido. <strong>Sube 150 kcal</strong> para proteger el músculo.`); delta = 150; }
     else if (d <= -0.25) out.push(`Bajaste ${pc(d)}: está en rango. <strong>No cambies nada.</strong>`);
     else if (d < 0.2) {
@@ -1874,6 +2065,11 @@ function reviewAdvice(a) {
     } else out.push(`Subiste ${pc(d)}: un poco por debajo de lo ideal. Si se repite otra semana, sube 100–150 kcal.`);
   }
   if ((g === "fat" || g === "recomp") && (a.hun >= 4 || a.eng <= 2) && weekNum() >= 6 && !(S.dietBreak && diffDays(todayISO(), S.dietBreak) < 42)) { out.push("Hambre alta o poca energía tras varias semanas de déficit: te conviene <strong>una pausa de dieta de 7 días</strong> en mantenimiento. No acelera la pérdida de grasa, pero baja el hambre y mejora el entreno."); flags.dbreakOffer = true; }
+  if (delta < 0 && g !== "muscle") {   // peso estancado: antes de bajar la comida, el cardio
+    const plan = timeSet() ? weekCardio().total : 0, done = last7Cardio(), st = cardioStep(), i = out.findIndex(t => /baja/i.test(t));
+    if (plan && done < plan * 0.7) { out[i < 0 ? 0 : i] = `Tu peso no baja, pero en 7 días registraste ${done} de ${plan} min de cardio. <strong>Primero completa el cardio</strong> y revisa la próxima semana.`; delta = 0; }
+    else if (st) { out[i < 0 ? 0 : i] = "Tu peso no baja aunque cumples el plan. Todavía tienes tiempo para más cardio: <strong>súbelo antes de bajar la comida</strong>."; delta = 0; flags.cardioOffer = true; }
+  }
   const cs = calSuggestion(); if (cs && delta && Math.sign(cs.d) === Math.sign(delta)) delta = cs.d;   // mismo tamaño de ajuste que en Hoy, calculado con tu tendencia real
   if (delta) for (let i = 0; i < out.length; i++) out[i] = out[i].replace(/(Sube|Baja) 150 kcal/g, (m, v) => `${v} ${Math.abs(delta)} kcal`);
   if (a.ses < SESSIONS().length - 1) out.push(`Hiciste ${a.ses} de ${SESSIONS().length} sesiones. Usa la versión exprés antes que saltarte la sesión.`);
@@ -1894,7 +2090,7 @@ function vHub() {
   <h2 class="sec">Cuenta</h2>
   <div class="group">${row("#/plan/cuenta", "Cuenta y dispositivo")}${row("#/plan/notificaciones", "Notificaciones")}</div>
   <h2 class="sec">General</h2>
-  <div class="group">${row("#/plan/ajustes", "Perfil y equipo")}${row("#/plan/horarios", "Horarios")}${row("#/plan/salud", "Salud y alergias")}<button class="row" data-act="level"><div class="main"><div class="title">Nivel</div></div><span class="val">${esc(C.levels[S.profile.level || "medio"].name)}</span>${I.chev}</button>${row("#/plan/avisos", "Recordatorios y sonido")}${row("#/progreso/datos", "Mis datos y copia de seguridad")}
+  <div class="group">${row("#/plan/ajustes", "Perfil y equipo")}${row("#/plan/tiempo", "Tu tiempo")}${row("#/plan/horarios", "Horarios")}${row("#/plan/salud", "Salud y alergias")}<button class="row" data-act="level"><div class="main"><div class="title">Nivel</div></div><span class="val">${esc(C.levels[S.profile.level || "medio"].name)}</span>${I.chev}</button>${row("#/plan/avisos", "Recordatorios y sonido")}${row("#/progreso/datos", "Mis datos y copia de seguridad")}
   <div class="row check-row"><label for="ph-on">Fotos de progreso (opcional)</label><input class="switch" id="ph-on" type="checkbox" ${S.photos ? "checked" : ""}></div>
   <button class="row" data-act="restart"><div class="main"><div class="title">Volver a comenzar</div></div>${I.chev}</button></div>
   <h2 class="sec">Información</h2>
@@ -1981,32 +2177,49 @@ function suggestGoalKg(p, kg, waist) {
   if (g !== "muscle") t = Math.max(t, 18.5 * m * m);
   return { goal: Math.round(t * 2) / 2, lo, hi, bmi: kg / (m * m), whtr: waist ? waist / p.h : null };
 }
+const minKg = () => Math.ceil(18.5 * (S.profile.h / 100) ** 2 * 10) / 10;   // IMC 18.5
+/* Revisa una meta escrita a mano. Devuelve el aviso, o "" si es válida */
+function goalError(v) {
+  const kg = currentKg(), sf = safety(kg), up = (S.profile.goal || "recomp") === "muscle", m2 = (S.profile.h / 100) ** 2;
+  if (!(v >= 30 && v <= 250)) return `Escribe un peso válido (${wU()})`;
+  if (v < kg && (sf.preg || sf.minor || sf.under)) return "Por tu salud, la app no pone metas para bajar de peso. Háblalo con tu médico.";
+  if (v < minKg()) return `Por salud, tu meta no puede ser menor de ${fwt(minKg(), 1)} con tu estatura`;
+  if (up && v > Math.max(30 * m2, kg * 1.05)) return `Es demasiado para tu estatura. Pon ${fwt(Math.max(30 * m2, kg * 1.05), 0)} o menos`;
+  if (up && v <= kg) return "Para bajar de peso, cambia tu objetivo en Ajustes";
+  if (!up && v >= kg) return "Para subir de peso, cambia tu objetivo a Ganar músculo en Ajustes";
+  return "";
+}
+/* Llegaste a la meta: promedio de 7 días con al menos 4 pesos, para no confundirla con un día de poca agua */
+function goalReached() { if (S.maint || !S.goalKg || !S.start) return false; const g = goalInfo(), t = todayISO(); return !g.hold && !g.usingSug && g.left <= 0 && Array.from({ length: 7 }, (_, i) => S.weights[addDays(t, -i)]).filter(Boolean).length >= 4; }
 function goalInfo() {
   const c = planCalc(), kg = currentKg(), ws = sortedWeights(), start = ws.length ? ws[0][1] : S.profile.kg, dir = c.goal === "muscle" ? 1 : -1;
   const pr = c.goal === "fat" ? [.0035, .008] : c.goal === "recomp" ? [.001, .004] : [.0025, .005], lo = kg * pr[0], hi = kg * pr[1];
   const a = avgWeight(todayISO(), 7), b = avgWeight(addDays(todayISO(), -21), 7), real = a && b ? (a - b) / 3 : null;
-  const sug = suggestGoalKg(S.profile, kg, lastWaist()), goal = S.goalKg || sug.goal, left = goal ? (goal - kg) * dir : null; // kg que faltan en la dirección del objetivo
+  const sug = suggestGoalKg(S.profile, kg, lastWaist()), sf = c.safe, hold = S.maint || sf.preg || sf.minor || sf.under; let own = S.goalKg || null;
+  if (own && dir < 0) own = Math.max(own, minKg());   // una meta guardada por debajo de lo saludable se sube al mínimo
+  if (own && (own - start) * dir <= 0 && (own - kg) * dir <= 0) own = null;   // va en contra del objetivo actual: se usa la sugerida
+  const goal = own || sug.goal, left = hold ? 0 : goal ? (goal - kg) * dir : null; // kg que faltan en la dirección del objetivo
   const total = goal ? (goal - start) * dir : null, prog = goal && total > 0 ? clamp((kg - start) * dir / total, 0, 1) : null;
-  const mid = (lo + hi) / 2, speed = real !== null && real * dir > 0.02 ? Math.abs(real) : mid;
-  const weeks = goal && left > 0 ? Math.ceil(left / speed) : 0;
-  return { sug, usingSug: !S.goalKg, c, kg, start, dir, lo, hi, real, goal, left, prog, weeks, eta: goal && left > 0 ? addDays(todayISO(), weeks * 7) : null, usingReal: speed !== mid };
+  return { sug, usingSug: !own, hold, c, kg, start, dir, lo, hi, real, goal, left, prog };
 }
-const goalText = () => { const g = goalInfo(); return g.left <= 0 ? "Alcanzada" : g.usingSug ? `Sugerida ${fwt(g.goal, 1)}` : `${g.dir < 0 ? "Faltan" : "Suben"} ${fwt(g.left, 1)}`; };
+const goalText = () => { const g = goalInfo(); return g.hold ? "Mantener tu peso" : g.left <= 0 ? "Alcanzada" : g.usingSug ? `Sugerida ${fwt(g.goal, 1)}` : `${g.dir < 0 ? "Faltan" : "Suben"} ${fwt(g.left, 1)}`; };
 function vWeightGoal() {
   const g = goalInfo(), c = g.c, ph = phaseOf(weekNum()), kgF = x => fwt(x, 1), verb = g.dir < 0 ? "bajar" : "subir";
   const sug = g.sug.goal;
   const row = (t, v, meta) => `<div class="row"><div class="main"><div class="title">${t}</div>${meta ? `<div class="meta">${meta}</div>` : ""}</div><span class="val" style="color:var(--label);font-weight:600">${v}</span></div>`;
   return `${nav("Meta de peso", { back: "Progreso", sub: g.usingSug ? "Sugerida por tu estatura: puedes cambiarla" : "" })}
-  <div class="group"><div class="input-line"><input id="goal-kg" type="number" inputmode="decimal" step="0.1" min="30" max="250" placeholder="${fwt(sug, 1)}" aria-label="Peso meta" value="${g.usingSug ? "" : fw(g.goal)}"><button class="btn" data-act="savegoal">Guardar</button></div></div>
+  <div class="group"><div class="input-line"><input id="goal-kg" type="number" inputmode="decimal" step="0.1" min="30" max="250" placeholder="${fwt(sug, 1)}" aria-label="Peso meta" value="${g.usingSug ? "" : fw(g.goal)}"><button class="btn" data-act="savegoal">Guardar</button></div>
+  <div class="field"><label for="goal-date">Quiero llegar el (opcional)</label><input id="goal-date" type="date" min="${addDays(todayISO(), 14)}" value="${goalDateOk() ? esc(S.goalDate) : ""}"></div></div>
   <div class="group">${row("Rango saludable para tu estatura", `${fw(g.sug.lo, 0)}–${fw(g.sug.hi, 0)} ${wU()}`, `IMC ${fmt(g.sug.bmi, 1)} ahora${g.sug.whtr ? ", cintura/estatura " + fmt(g.sug.whtr, 2) : ""}`)}${g.sug.whtr && g.sug.whtr >= 0.5 && g.dir > 0 ? row("Cintura alta para tu estatura", "Baja grasa primero", "Con cintura/estatura de 0.5 o más conviene bajar grasa antes de subir de peso") : ""}</div>
   ${g.goal ? `<div class="group">
-    ${row("Inicio", kgF(g.start))}${row("Ahora (promedio 7 días)", kgF(g.kg))}${row("Meta", kgF(g.goal))}${row(g.left <= 0 ? "Meta alcanzada" : "Falta para " + verb, g.left <= 0 ? "✓" : kgF(g.left))}
+    ${row("Inicio", kgF(g.start))}${row("Ahora (promedio 7 días)", kgF(g.kg))}${row("Meta", kgF(g.goal))}${g.hold ? "" : row(g.left <= 0 ? "Meta alcanzada" : "Falta para " + verb, g.left <= 0 ? "✓" : kgF(g.left))}
     ${g.prog !== null ? `<div class="row"><div class="bar" style="margin:0;width:100%" role="progressbar" aria-label="Avance hacia tu meta" aria-valuenow="${Math.round(g.prog * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${g.prog}"></i></div></div>` : ""}
   </div>
   <h2 class="sec">Ritmo</h2>
-  <div class="group">${row("Recomendado", `${fmt(wd(g.lo), 1)}–${fmt(wd(g.hi), 1)} ${wU()} por semana`)}${row("El tuyo (3 semanas)", g.real === null ? "—" : `${g.real > 0 ? "+" : g.real < 0 ? "−" : ""}${fmt(wd(Math.abs(g.real)), 2)} ${wU()} por semana`)}${g.eta ? row("Fecha estimada", shortDate(g.eta), g.usingReal ? "Con tu ritmo real" : "Con el ritmo recomendado") : ""}</div>` : ""}
-  <h2 class="sec">Tu plan para ${g.dir < 0 ? "bajar grasa" : "subir"}</h2>
-  <div class="group">${row("Calorías", `${num(c.train.kcal)} / ${num(c.rest.kcal)}`, "Día de entreno / descanso")}${row("Proteína", c.train.p + " g", "Protege el músculo")}${row("Pasos", ph.steps.toLocaleString("es-MX"), "Al día")}${g.dir < 0 ? row("Cardio", ph.cardio.split("·")[0].trim(), "Zona 2, al terminar las pesas") : ""}</div>
+  <div class="group">${g.hold ? "" : row("Recomendado", `${fmt(wd(g.lo), 1)}–${fmt(wd(g.hi), 1)} ${wU()} por semana`)}${row("El tuyo (3 semanas)", g.real === null ? "—" : `${g.real > 0 ? "+" : g.real < 0 ? "−" : ""}${fmt(wd(Math.abs(g.real)), 2)} ${wU()} por semana`)}</div>` : ""}
+  ${reachBox()}${S.maint ? `<div class="btn-wrap"><button class="btn secondary" data-act="unmaint">Salir de mantenimiento</button></div>` : ""}
+  <h2 class="sec">Tu plan para ${g.hold ? "mantenerte" : g.dir < 0 ? "bajar grasa" : "subir"}</h2>
+  <div class="group">${row("Calorías", `${num(c.train.kcal)} / ${num(c.rest.kcal)}`, "Día de entreno / descanso")}${row("Proteína", c.train.p + " g", "Protege el músculo")}${row("Pasos", ph.steps.toLocaleString("es-MX"), "Al día")}${g.dir < 0 ? row("Cardio", weekCardio().total + " min", "Por semana, con las caminatas de tus días de descanso") : ""}</div>
   ${!g.usingSug ? `<div class="btn-wrap"><button class="btn secondary" data-act="delgoal">Usar la sugerida</button></div>` : ""}`;
 }
 const perfectWeek = () => { const N = SESSIONS().length; if (!N || !S.start) return false; for (let d = S.start; d <= todayISO(); d = addDays(d, 7)) { const ids = new Set(); weekDates(d).forEach(x => sessKeys(S.checks[x]).forEach(k => ids.add(k))); if (ids.size >= N) return true; } return false; };
@@ -2016,7 +2229,7 @@ const BADGES = [
   ["pr", "Primer récord", "Rompe un récord personal", () => Object.keys(S.prs || {}).length >= 1], ["wk", "Semana perfecta", "Haz todos los entrenos de una semana", perfectWeek],
   ["f10", "+10 % de fuerza", "Sube 10 % tu fuerza en un músculo", () => MUSC_NAMES.some(([g]) => { const v = muscleStrength(g); return v !== null && v >= 10; })],
   ["m1", "Buen comienzo", "Sigue tu plan durante varias semanas", () => dayNum() >= 30], ["d90", "Tres meses", "Entrena 13 semanas", () => dayNum() >= 91], ["c2", "Cuarto bloque", "Llega al bloque 4", () => weekNum() >= 13],
-  ["goal", "Meta de peso", "Llega a tu meta de peso", () => { const g = goalInfo(); return !!S.goalKg && g.left <= 0 && Object.keys(S.weights).length >= 7; }],
+  ["goal", "Meta de peso", "Llega a tu meta de peso", () => { const g = goalInfo(); return !!S.goalKg && !g.usingSug && (S.maint || (!g.hold && g.left <= 0)) && Object.keys(S.weights).length >= 7; }],
 ].map(([id, t, d, ok]) => ({ id, t, d, ok }));
 function checkBadges() {
   if (!S.profile || !S.start) return; const fresh = [];
@@ -2095,7 +2308,7 @@ function vWeek(n) {
   <h2 class="sec">Esta semana</h2>
   <div class="group">
     <div class="row top"><div class="main"><div class="title">Entrenamiento</div><div class="meta">${deload ? "Descarga: quita 1 vuelta por bloque y deja 3–4 repeticiones en reserva" : SESSIONS().length + " sesiones, " + ph.rir + " repeticiones en reserva"}</div></div></div>
-    <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${ph.cardio} (zona 2)</div></div></div>
+    <div class="row top"><div class="main"><div class="title">Cardio</div><div class="meta">${timeSet() ? cardioText() : ph.cardio + " (zona 2)"}</div></div></div>
     <div class="row top"><div class="main"><div class="title">Pasos</div><div class="meta">${stepsGoal(ph).toLocaleString("es-MX")} al día</div></div></div>
     <div class="row top"><div class="main"><div class="title">Comida</div><div class="meta">Entreno ≈ ${num(planCalc().train.kcal)} kcal, descanso ≈ ${num(planCalc().rest.kcal)} kcal, proteína ≈ ${planCalc().train.p} g</div></div></div>
     <div class="row top"><div class="main"><div class="title">Recuperación</div><div class="meta">${deload ? "Duerme 8 h y camina; no se buscan marcas" : "Sueño 7–9 h, 2.5–3 L de agua"}</div></div></div>
@@ -2292,6 +2505,7 @@ function bind() {
   $$("[data-adj]").forEach(b => { if (!b.closest("#rev-out")) b.addEventListener("click", () => adjustKcal(b.dataset.adj)); });
   $$("[data-choice]").forEach(b => b.addEventListener("click", () => { const [k, v] = b.dataset.choice.split("|"); onb.d[k] = ["days", "pct", "dbMax", "meals"].includes(k) ? +v : v; if (k === "goal") onb.d.pct = null; vibrate(8); if (b.closest(".seg")) { segMove(b); setTimeout(refresh, 240); } else refresh(); }));
   [["#ob-age", "age"], ["#ob-h", "h"], ["#ob-kg", "kg"], ["#ob-waist", "waist"], ["#ob-date", "date"], ["#ob-train", "train"]].forEach(([sel, k]) => $(sel)?.addEventListener("input", e => { onb.d[k] = e.target.value; }));
+  [["#ob-time", "time"], ["#ob-walk", "walk"]].forEach(([sel, k]) => $(sel)?.addEventListener("change", e => { onb.d[k] = e.target.value; }));
   $("#ob-name")?.addEventListener("input", e => { onb.d.name = cleanName(e.target.value); });
   $$("[data-onb]").forEach(b => b.addEventListener("click", () => {
     const a = b.dataset.onb;
@@ -2332,15 +2546,17 @@ function bind() {
   $$("[data-ctimer]").forEach(b => b.addEventListener("click", () => { startRest(+b.dataset.ctimer, "Cardio"); vibrate(10); }));
   $$("[data-cdone]").forEach(b => b.addEventListener("click", () => {
     const [key, m, sid, cbi] = b.dataset.cdone.split("|"), iso = todayISO(), day = S.cardio[iso] = S.cardio[iso] || {};
-    const on = !day[key]?.done; const km = parseFloat($("#c-km")?.value); day[key] = { done: on, min: +m, kind: S.cardioKind || cardioKinds()[0].id, ...(km > 0 && km < 300 ? { km } : {}) }; save(); vibrate(12);
+    const on = m === "on", was = !!day[key]?.done, v = readCardio("c"); if (on && typeof v === "string") return toast(v); if (on) day[key] = { done: true, kind: cardioKind().id, ...v }; else delete day[key]; save(); vibrate(12); if (on && was) { toast("Cardio actualizado"); return refresh(); }
     const s = sessionById(sid); if (on) { Clock.onTick(sid, +cbi || 0, true); checkSessionComplete(s); } else if (sessionDoneOn(iso, sid)) { checksOf(iso)["s_" + sid] = false; save(); }
     toast(on ? "Cardio registrado" : "Desmarcado"); go(`#/entreno/${sid}`);
   }));
   $("#imp0")?.addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; try { adoptState(await stateFromFile(f)); toast("Copia restaurada"); go("#/hoy"); } catch { toast("Archivo no válido"); } e.target.value = ""; });
   $("#imp")?.addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; try { if (f.size > 5e6) throw new Error("grande"); const n = normalizeState(JSON.parse(await f.text())); if (!n.profile || !n.start) throw new Error("vacío"); S = n; _plan = { k: "", v: null }; save(); toast("Copia importada"); go("#/hoy"); } catch { toast("Archivo no válido"); } e.target.value = ""; });
   [["st", "#st-goal"], ["pf", "#pf-goal"]].forEach(([ids, sel]) => $(sel)?.addEventListener("change", e => { $("#" + ids + "-pct").innerHTML = paceOptions(e.target.value); }));
-  $$("#prof select, #prof input").forEach(i => i.addEventListener("change", () => { const pr = readProfile("pf"); if (typeof pr === "string") return toast(pr); S.profile = pr; save(); toast("Perfil actualizado"); }));
+  $$("#prof select, #prof input").forEach(i => i.addEventListener("change", () => { const pr = readProfile("pf"); if (typeof pr === "string") return toast(pr); if (S.profile.goal !== pr.goal) { S.maint = false; S.goalDate = null; } S.profile = { ...S.profile, ...pr }; _plan = { k: "", v: null }; save(); toast("Perfil actualizado"); }));
   $$("#eqp select").forEach(i => i.addEventListener("change", () => { S.profile.equip = { dbMax: +$("#eq-db").value, bench: $("#eq-bench").value === "si", bar: $("#eq-bar").value === "si", pull: $("#eq-pull").value === "si", dips: $("#eq-dips").value === "si" }; S.swaps = {}; _plan = { k: "", v: null }; save(); toast("Equipo actualizado"); }));
+  $$("#ytime select").forEach(i => i.addEventListener("change", () => { const w = $("#yt-walk").value; S.profile = { ...S.profile, time: +$("#yt-time").value || null, walk: w === "" ? null : +w, days: +$("#yt-days").value }; _plan = { k: "", v: null }; save(); toast("Plan ajustado a tu tiempo"); refresh(); }));
+  $$("[data-topt]").forEach(b => b.addEventListener("click", () => { const o = timeOptions()[+b.dataset.topt]; if (!o) return; S.profile = { ...S.profile, ...o.patch }; _plan = { k: "", v: null }; save(); vibrate(12); toast("Plan actualizado"); refresh(); }));
   $$("#focus select").forEach(i => i.addEventListener("change", () => { const v = [$("#fc-0").value, $("#fc-1").value].filter(Boolean); S.profile.focus = [...new Set(v)].slice(0, 2); _plan = { k: "", v: null }; save(); toast(S.profile.focus.length ? "Prioridad aplicada a tu plan" : "Sin prioridad muscular"); }));
   $("#se-date")?.addEventListener("change", e => { if (e.target.value) { S.start = e.target.value; save(); toast("Fecha actualizada"); } });
   $("#se-we")?.addEventListener("change", e => { S.weekend = e.target.value; save(); toast("Fin de semana actualizado"); });
@@ -2385,8 +2601,8 @@ function act(a, el) {
   const iso = todayISO();
   if (a === "start") {
     const d = onb.d;
-    S.profile = { name: cleanName(d.name), health: cleanHealth(d.health), sex: d.sex, age: +d.age, h: Math.round(fromL(+d.h)), kg: Math.round(fromW(parseFloat(d.kg)) * 10) / 10, level: d.level, goal: d.goal, pct: d.pct ?? C.goals[d.goal].pace, days: +d.days, diet: d.diet, meals: +d.meals || 5, adj: 0, equip: { bench: d.bench !== "no", bar: d.bar === "si", dbMax: +d.dbMax, pull: d.pull === "si", dips: d.dips === "si" } };
-    const keepW = onb.redo ? S.weights : {}; S.swaps = {}; S.reviews = {}; S.picks = {}; if (!onb.redo) S.avoid = {}; const wv = Math.round(fromL(parseFloat(d.waist)) * 10) / 10; S.start = d.date || iso; if (/^\d\d:\d\d$/.test(d.train || "")) S.remind.train = d.train; S.weekend = d.weekend; S.mode = d.mode; S.weights = { ...keepW, [S.start]: S.profile.kg }; if (wv >= 30 && wv <= 250) S.waists[S.start] = wv; S.goalKg = suggestGoalKg(S.profile, S.profile.kg, wv >= 30 ? wv : lastWaist()).goal; _plan = { k: "", v: null };
+    S.profile = { name: cleanName(d.name), health: cleanHealth(d.health), sex: d.sex, age: +d.age, h: Math.round(fromL(+d.h)), kg: Math.round(fromW(parseFloat(d.kg)) * 10) / 10, level: d.level, goal: d.goal, pct: d.pct ?? C.goals[d.goal].pace, days: +d.days, time: TIMES.includes(+d.time) ? +d.time : null, walk: d.walk !== "" && WALKS.includes(+d.walk) ? +d.walk : null, diet: d.diet, meals: +d.meals || 5, adj: 0, equip: { bench: d.bench !== "no", bar: d.bar === "si", dbMax: +d.dbMax, pull: d.pull === "si", dips: d.dips === "si" } };
+    const keepW = onb.redo ? S.weights : {}; S.swaps = {}; S.reviews = {}; S.picks = {}; if (!onb.redo) S.avoid = {}; const wv = Math.round(fromL(parseFloat(d.waist)) * 10) / 10; S.start = d.date || iso; if (/^\d\d:\d\d$/.test(d.train || "")) S.remind.train = d.train; S.weekend = d.weekend; S.mode = d.mode; S.weights = { ...keepW, [S.start]: S.profile.kg }; if (wv >= 30 && wv <= 250) S.waists[S.start] = wv; S.goalKg = suggestGoalKg(S.profile, S.profile.kg, wv >= 30 ? wv : lastWaist()).goal; S.maint = false; S.goalDate = null; if (S.adapt) delete S.adapt.cardio; _plan = { k: "", v: null };
     save(); onb = ONB(); if (window.Store) Store.persist(); go("#/hoy"); toast("Todo listo: empieza el día 1");
   } else if (a === "saveweight") {
     const v = fromW(parseFloat($("#w-today").value));
@@ -2399,17 +2615,29 @@ function act(a, el) {
   } else if (a === "finish") {
     const c = checksOf(iso), k = "s_" + el.dataset.id; c[k] = !c[k]; save(); vibrate(15); toast(c[k] ? "Entrenamiento completado" : "Desmarcado"); render(); if (c[k]) { const sid = el.dataset.id; Clock.finish(sid, () => { if (!S.fb[iso]) askFeedback(sid, 350); }, 300); }
   } else if (a === "express") {
-    const k = todayISO() + "|" + el.dataset.id; S.express = S.express || {}; if (S.express[k]) delete S.express[k]; else S.express[k] = true; save(); vibrate(10); toast(S.express[k] ? "Versión exprés: solo los básicos" : "Sesión completa"); refresh();
+    const k = todayISO() + "|" + el.dataset.id; S.express = S.express || {}; if (S.express[k]) delete S.express[k]; else { S.express[k] = true; if (S.tday) delete S.tday[k]; } save(); vibrate(10); toast(S.express[k] ? "Versión exprés: solo los básicos" : "Sesión completa"); refresh();
+  } else if (a === "daytime") {
+    const k = todayISO() + "|" + el.dataset.id, cur = dayTime(el.dataset.id);
+    openSheet("Tiempo de hoy", `<p class="note" style="margin:0 0 10px">Solo cambia la sesión de hoy. Incluye calentamiento, pesas y cardio.</p><div class="group">${TIMES.map(t => `<button class="row" data-dt="${t}"><div class="main"><div class="title">${t} min</div></div>${cur === t ? '<span class="badge">Hoy</span>' : ""}</button>`).join("")}${cur ? `<button class="row" data-dt="0"><div class="main"><div class="title">Mi plan normal</div></div></button>` : ""}</div>`, el2 => $$("[data-dt]", el2).forEach(b => b.addEventListener("click", () => { const t = +b.dataset.dt; S.tday = S.tday || {}; if (t) { S.tday[k] = t; if (S.express) delete S.express[k]; } else delete S.tday[k]; save(); closeSheet(true); toast(t ? `Sesión de hoy: ${t} min` : "Tu plan normal"); refresh(); })));
+  } else if (a === "logcardio") {
+    const key = `descanso-${S.mode}-0`, r = (S.cardio[iso] || {})[key] || {}, ks = cardioKinds();
+    openSheet("Registrar cardio", `<div class="group"><div class="field"><label for="lc-kind">Tipo</label><select id="lc-kind">${ks.map(x => `<option value="${x.id}" ${(r.kind || cardioKind().id) === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>${cardioInputs("lc", r, r.min || "")}</div><p class="note">Suma todo lo que hagas hoy aparte de tu sesión.</p><div class="btn-wrap"><button class="btn" id="lc-save">Guardar</button></div>${r.done ? `<div class="btn-wrap"><button class="btn secondary" id="lc-del">Borrar registro</button></div>` : ""}`, el2 => {
+      $("#lc-save", el2).addEventListener("click", () => { const v = readCardio("lc"); if (typeof v === "string") return toast(v); (S.cardio[iso] = S.cardio[iso] || {})[key] = { done: true, kind: $("#lc-kind").value, ...v }; save(); vibrate(12); closeSheet(true); toast("Cardio registrado"); refresh(); });
+      $("#lc-del", el2)?.addEventListener("click", () => { delete S.cardio[iso][key]; save(); closeSheet(true); toast("Registro borrado"); refresh(); });
+    });
+  } else if (a === "movedate") { if (validDate(el.dataset.d)) { S.goalDate = el.dataset.d; _plan = { k: "", v: null }; save(); toast("Fecha actualizada"); refresh(); }
+  } else if (a === "maint" || a === "unmaint") { S.maint = a === "maint"; S.calAt = todayISO(); _plan = { k: "", v: null }; save(); vibrate(12); toast(S.maint ? "Mantenimiento: comes lo que gastas" : "De vuelta a tu meta"); refresh();
+  } else if (a === "cardioapply") { const st = cardioStep(); if (st) { applyAdapt(st); S.calAt = todayISO(); save(); toast("Cardio actualizado"); } refresh();
   } else if (a === "shortweek") {
     const n = S.profile.days || 6, opts = [2, 3, 4, 5].filter(x => x < n);
     openSheet("Semana corta", `<p class="note" style="margin:0 0 10px">¿Cuántos días puedes entrenar esta semana? La app reparte los básicos y las series en esos días a partir de hoy. La próxima semana vuelves a tu plan de ${n} días.</p><div class="group">${opts.map(x => `<button class="row" data-sw="${x}"><div class="main"><div class="title">${x} días</div><div class="meta">${x <= 3 ? "Cuerpo completo cada día" : "Torso y pierna alternados"}</div></div>${shortOn() && S.short.days === x ? '<span class="badge">Actual</span>' : ""}</button>`).join("")}${shortOn() ? `<button class="row" data-sw="0"><div class="main"><div class="title">Semana normal</div><div class="meta">Volver a tus ${n} días</div></div></button>` : ""}</div>`, el2 => $$("[data-sw]", el2).forEach(b => b.addEventListener("click", () => { const x = +b.dataset.sw; S.short = x ? { wk: weekNum(), days: x, wds: shortDays(x) } : null; _plan = { k: "", v: null }; save(); closeSheet(true); toast(x ? `Semana corta: ${x} días` : "Semana normal"); refresh(); })));
   } else if (a === "adaptreset") {
-    if (!confirm("¿Quitar las series extra o de menos que se agregaron a tu rutina?")) return; S.adapt.vol = {}; S.adapt.log.push({ d: todayISO(), t: "Series de vuelta al plan base" }); _plan = { k: "", v: null }; save(); toast("Rutina en su plan base"); refresh();
+    if (!confirm("¿Quitar las series extra o de menos que se agregaron a tu rutina?")) return; S.adapt.vol = {}; delete S.adapt.cardio; S.adapt.log.push({ d: todayISO(), t: "Series de vuelta al plan base" }); _plan = { k: "", v: null }; save(); toast("Rutina en su plan base"); refresh();
   } else if (a === "review") {
     const ans = {}; C.reviewQuestions.forEach(q => { const i = $("#rq-" + q.id); ans[q.id] = q.yesno ? i.checked : +i.value; });
     const adv = reviewAdvice(ans); S.reviews[weekNum()] = { ...ans, ...adv.flags }; save();
     $("#rev-out").innerHTML = `<h2 class="sec">Recomendación</h2><div class="group"><div class="prose">${adv.paras.map(t => `<p>${t}</p>`).join("")}</div></div>${adv.delta ? `<div class="btn-wrap"><button class="btn" data-adj="${adv.delta}">${adv.delta > 0 ? "Subir" : "Bajar"} ${Math.abs(adv.delta)} kcal en mis metas</button></div><p class="note">Se aplica a todos tus días y recalcula las porciones.</p>` : ""}${adv.flags.dbreakOffer ? `<div class="btn-wrap"><button class="btn secondary" id="dbreak">Empezar pausa de dieta de 7 días</button></div>` : ""}`;
-    const ra = routineAdvice(ans); lastRoutine = ra.items;
+    const ra = routineAdvice(ans); if (adv.flags.cardioOffer) { const st = cardioStep(); if (st) ra.items.unshift(st); } lastRoutine = ra.items;
     $("#rev-out").insertAdjacentHTML("beforeend", `<h2 class="sec">Ajustes a tu rutina</h2><div class="group">${ra.items.map((it, i) => `<div class="row top"><div class="main"><div class="title">${esc(it.t)}</div><div class="meta">${esc(it.d)}</div></div>${it.act ? `<button class="btn small" data-ra="${i}">Aplicar</button>` : ""}</div>`).join("") || `<div class="row top"><div class="main"><div class="title">Tu rutina se queda igual</div><div class="meta">${ra.data ? "Progresas y te recuperas: sigue subiendo peso o repeticiones como indica cada ejercicio." : "Aún no hay suficientes series registradas para comparar. Anota cada vuelta y la próxima semana tendrás propuestas."}</div></div></div>`}${ra.good.length ? `<div class="row top"><div class="main"><div class="title">Van bien</div><div class="meta">${esc(ra.good.join(", "))}</div></div></div>` : ""}</div>`);
     $$("#rev-out [data-ra]").forEach(b => b.addEventListener("click", () => { const it = lastRoutine[+b.dataset.ra]; if (!it) return; applyAdapt(it); b.textContent = "Aplicado"; b.disabled = true; vibrate(12); toast("Rutina ajustada"); }));
     $("#dbreak")?.addEventListener("click", () => { S.dietBreak = addDays(todayISO(), 6); _plan = { k: "", v: null }; save(); toast("Pausa de dieta: 7 días en mantenimiento"); go("#/comida"); });
@@ -2492,8 +2720,8 @@ function act(a, el) {
     const d = +el.dataset.d; S.calAt = todayISO(); adjustKcal(d);
   } else if (a === "calsnooze") { S.calAt = todayISO(); save(); refresh();
   } else if (a === "savegoal") {
-    const v = fromW(parseFloat($("#goal-kg").value)); if (!(v >= 30 && v <= 250)) return toast(`Escribe un peso válido (${wU()})`); S.goalKg = Math.round(v * 10) / 10; save(); vibrate(10); toast("Meta guardada"); refresh();
-  } else if (a === "delgoal") { S.goalKg = null; save(); toast("Usando la meta sugerida"); refresh();
+    const v = fromW(parseFloat($("#goal-kg").value)); const err = goalError(v); if (err) return toast(err); const gd = $("#goal-date")?.value || ""; if (gd && !(validDate(gd) && gd >= addDays(iso, 14))) return toast("Elige una fecha de al menos 2 semanas"); S.goalDate = gd || null; S.maint = false; _plan = { k: "", v: null }; S.goalKg = Math.round(v * 10) / 10; save(); vibrate(10); toast("Meta guardada"); refresh();
+  } else if (a === "delgoal") { S.goalKg = null; S.maint = false; _plan = { k: "", v: null }; save(); toast("Usando la meta sugerida"); refresh();
   } else if (a === "ics") {
     const pad = n => String(n).padStart(2, "0"), ymd = d => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()), now = new Date();
     const stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
@@ -2532,7 +2760,7 @@ function act(a, el) {
       el.querySelectorAll("[data-rs]").forEach(b => b.addEventListener("click", () => {
         const k = b.dataset.rs;
         if (k === "new") { S.start = todayISO(); S.swaps = {}; S.reviews = {}; _plan = { k: "", v: null }; save(); closeSheet(); S.adapt = { vol: {}, log: [] }; toast("Plan nuevo: semana 1"); go("#/hoy"); }
-        else if (k === "redo") { const p = S.profile, e = equip(); onb = ONB(); onb.redo = true; Object.assign(onb.d, { train: S.remind.train, meals: p.meals || 5, name: p.name || "", goal: p.goal, sex: p.sex, age: String(p.age), h: String(Math.round(ld(p.h))), kg: String(Math.round(wd(currentKg()) * 10) / 10), health: JSON.parse(JSON.stringify(health())), level: p.level, days: p.days, mode: S.mode, bench: e.bench ? "si" : "no", dbMax: e.dbMax, bar: e.bar ? "si" : "no", pull: e.pull ? "si" : "no", dips: e.dips ? "si" : "no", diet: p.diet, pct: p.pct, weekend: S.weekend }); closeSheet(true); go("#/inicio"); render(); }
+        else if (k === "redo") { const p = S.profile, e = equip(); onb = ONB(); onb.redo = true; Object.assign(onb.d, { train: S.remind.train, meals: p.meals || 5, name: p.name || "", goal: p.goal, sex: p.sex, age: String(p.age), h: String(Math.round(ld(p.h))), kg: String(Math.round(wd(currentKg()) * 10) / 10), health: JSON.parse(JSON.stringify(health())), level: p.level, days: p.days, time: p.time ?? "", walk: p.walk ?? "", mode: S.mode, bench: e.bench ? "si" : "no", dbMax: e.dbMax, bar: e.bar ? "si" : "no", pull: e.pull ? "si" : "no", dips: e.dips ? "si" : "no", diet: p.diet, pct: p.pct, weekend: S.weekend }); closeSheet(true); go("#/inicio"); render(); }
         else { closeSheet(true); act("reset"); }
       }));
     });
@@ -2578,7 +2806,7 @@ if (window.Store && Store.available()) {
   if (!LS.getItem(KEY)) Store.getKV("backup").then(b => { if (b) { try { const n = normalizeState(JSON.parse(b)); if (!n.profile || !n.start) return; S = n; LS.setItem(KEY, JSON.stringify(n)); _plan = { k: "", v: null }; toast("Recuperamos tus datos"); go("#/hoy"); if (parseHash()[0] === "hoy") render(); } catch {} } }).catch(() => {});
   if (S.start) Store.persist();
 }
-if (location.hostname === "localhost" && LS.getItem("reto90.debug")) window.__reto = { postSlot, mealLabel, exAvail, okLevel, MUSC_PREF, nextAction, suggestions, drive, get S() { return S; }, set S(v) { S = v; }, MEALS, weekMenu, shopData, avoidSet, ALG, cons, SESSIONS, planCalc, D, C, blocksOf, altsFor, suggest, equip, render, calSuggestion, weightTrend, optItems, dietPlan, dietPdf, dietText, weekNum, estMin, effortTag, incFor, liftCap, famOf, swapKey, navyBf, bodyFat, expressBlocks, shortDays, reviewCount, exProgress, migrateSwaps, routineAdvice, applyAdapt, exTrend, phaseOf, weekLabel, blockOf, observedTdee, adherence, autoReview, strengthUp, avgSteps, deloadWeek, reviewAdvice, suggestions, sessMin, MUSC_MIN, volOf };
+if (location.hostname === "localhost" && LS.getItem("reto90.debug")) window.__reto = { postSlot, mealLabel, exAvail, okLevel, MUSC_PREF, nextAction, suggestions, drive, get S() { return S; }, set S(v) { S = v; }, MEALS, weekMenu, shopData, avoidSet, ALG, cons, SESSIONS, planCalc, D, C, blocksOf, altsFor, suggest, equip, render, calSuggestion, weightTrend, optItems, dietPlan, dietPdf, dietText, weekNum, estMin, effortTag, incFor, liftCap, famOf, swapKey, navyBf, bodyFat, expressBlocks, shortDays, reviewCount, exProgress, migrateSwaps, routineAdvice, applyAdapt, exTrend, phaseOf, weekLabel, blockOf, observedTdee, adherence, autoReview, strengthUp, avgSteps, deloadWeek, reviewAdvice, suggestions, sessMin, MUSC_MIN, volOf, normalizeState, timeSet, dayTime, cardioNeed, weekCardio, planRate, goalEta, goalInfo, goalError, goalReached, timeOptions, cardioStep, cardioDone, cardioMin, baseCardio, foodDeficit, rateNeeded, restWalk, liftOf, minKg, canPair, recKcal, TIMES, resetPlan() { _plan = { k: "", v: null }; } };
 const applyTheme = () => {
   const t = S.theme === "light" || S.theme === "dark" ? S.theme : null, root = document.documentElement;
   if (t) root.dataset.theme = t; else delete root.dataset.theme;
